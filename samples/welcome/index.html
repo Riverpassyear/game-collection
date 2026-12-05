@@ -1,0 +1,505 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>星轨接球 · 游戏集锦示例</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #070c18;
+        --panel: rgba(16, 26, 48, 0.78);
+        --line: rgba(126, 170, 255, 0.22);
+        --text: #eaf1ff;
+        --muted: #93a4c4;
+        --accent: #4f8cff;
+        --gold: #ffd166;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        padding: 22px;
+        display: grid;
+        place-items: center;
+        background:
+          radial-gradient(1100px 620px at 18% -10%, rgba(79, 140, 255, 0.22), transparent 60%),
+          radial-gradient(900px 520px at 100% 110%, rgba(126, 87, 255, 0.18), transparent 62%),
+          var(--bg);
+        color: var(--text);
+        font-family: "Segoe UI", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+        user-select: none;
+      }
+      .app { width: min(980px, 100%); display: grid; gap: 14px; }
+      .hud { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; letter-spacing: 0.06em; }
+      .dot {
+        width: 10px; height: 10px; border-radius: 50%;
+        background: linear-gradient(180deg, #9fc4ff, var(--accent));
+        box-shadow: 0 0 14px rgba(79, 140, 255, 0.9);
+      }
+      .stats { display: flex; gap: 10px; }
+      .stat {
+        min-width: 92px; padding: 8px 14px; border-radius: 12px;
+        border: 1px solid var(--line);
+        background: linear-gradient(180deg, rgba(28, 44, 78, 0.7), rgba(12, 20, 38, 0.7));
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08);
+        display: grid; gap: 2px;
+      }
+      .stat .label { font-size: 11px; color: var(--muted); letter-spacing: 0.14em; }
+      .stat strong { font-size: 20px; font-variant-numeric: tabular-nums; }
+      .stage {
+        position: relative; border-radius: 20px; overflow: hidden;
+        border: 1px solid var(--line);
+        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+      }
+      canvas { display: block; width: 100%; height: auto; background: #0a1020; }
+      .overlay {
+        position: absolute; inset: 0; display: grid; place-items: center;
+        background: radial-gradient(600px 400px at 50% 40%, rgba(10, 16, 32, 0.3), rgba(5, 9, 18, 0.78));
+        backdrop-filter: blur(6px); padding: 24px;
+      }
+      .overlay.hidden { display: none; }
+      .panel {
+        width: min(460px, 100%); padding: 28px 30px 24px; border-radius: 20px;
+        border: 1px solid rgba(126, 170, 255, 0.28);
+        background: linear-gradient(180deg, rgba(24, 38, 68, 0.92), rgba(10, 17, 32, 0.94));
+        box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+        text-align: center;
+      }
+      .panel.hidden { display: none; }
+      .eyebrow { margin: 0 0 8px; font-size: 11px; letter-spacing: 0.24em; color: #7fb3ff; }
+      h1 { margin: 0 0 10px; font-size: 34px; letter-spacing: 0.04em; }
+      .desc { margin: 0 0 8px; color: #c6d4ee; line-height: 1.6; }
+      .hint { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
+      .result { display: flex; justify-content: center; gap: 34px; margin: 18px 0 22px; }
+      .result div { display: grid; gap: 4px; }
+      .result span { font-size: 12px; color: var(--muted); letter-spacing: 0.12em; }
+      .result strong { font-size: 28px; color: var(--gold); font-variant-numeric: tabular-nums; }
+      .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+      .btn {
+        appearance: none; border: 1px solid transparent; border-radius: 12px;
+        padding: 11px 22px; font-size: 14px; font-weight: 600; cursor: pointer;
+        font-family: inherit; color: var(--text);
+        transition: transform 0.12s ease, box-shadow 0.2s ease, background 0.2s ease;
+      }
+      .btn:active { transform: translateY(1px); }
+      .btn.primary {
+        background: linear-gradient(180deg, #6aa2ff, #3b78f0);
+        box-shadow: 0 10px 24px rgba(59, 120, 240, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.4);
+      }
+      .btn.primary:hover { box-shadow: 0 12px 30px rgba(59, 120, 240, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.4); }
+      .btn.ghost { background: rgba(255, 255, 255, 0.04); border-color: var(--line); }
+      .btn.ghost:hover { background: rgba(255, 255, 255, 0.08); }
+      footer { text-align: center; color: #6f7f9e; font-size: 12px; letter-spacing: 0.04em; }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <header class="hud">
+        <div class="brand"><span class="dot"></span><span>星轨接球</span></div>
+        <div class="stats">
+          <div class="stat"><span class="label">得分</span><strong id="score">0</strong></div>
+          <div class="stat"><span class="label">最高</span><strong id="best">0</strong></div>
+          <div class="stat"><span class="label">时间</span><strong id="time">30.0</strong></div>
+        </div>
+      </header>
+
+      <div class="stage">
+        <canvas id="canvas" width="900" height="560"></canvas>
+        <div class="overlay" id="overlay">
+          <section class="panel" id="panel-start">
+            <p class="eyebrow">DEMO GAME · 导入游戏示例</p>
+            <h1>星轨接球</h1>
+            <p class="desc">移动光帆接住坠落的星光，30 秒内挑战最高分。金色星辉价值更高。</p>
+            <p class="hint">鼠标移动，或使用 ← → 方向键</p>
+            <div class="actions">
+              <button class="btn primary" id="btn-start">开始游戏</button>
+              <button class="btn ghost" id="btn-exit">返回大厅</button>
+            </div>
+          </section>
+
+          <section class="panel hidden" id="panel-end">
+            <p class="eyebrow">本轮结束</p>
+            <h1 id="end-title">星光收工</h1>
+            <div class="result">
+              <div><span>本局得分</span><strong id="end-score">0</strong></div>
+              <div><span>历史最高</span><strong id="end-best">0</strong></div>
+            </div>
+            <div class="actions">
+              <button class="btn primary" id="btn-again">再来一局</button>
+              <button class="btn ghost" id="btn-back">返回大厅</button>
+            </div>
+          </section>
+        </div>
+      </div>
+
+      <footer>这是通过「导入游戏」安装的示例；Esc 或「返回大厅」可回到游戏集锦。</footer>
+    </div>
+
+    <script>
+      (function () {
+        'use strict'
+
+        var canvas = document.getElementById('canvas')
+        var ctx = canvas.getContext('2d')
+        var W = canvas.width
+        var H = canvas.height
+        var PADDLE_Y = H - 58
+        var PADDLE_W = 118
+        var DURATION = 30
+
+        var el = function (id) { return document.getElementById(id) }
+
+        var state = {
+          running: false,
+          score: 0,
+          best: 0,
+          timeLeft: DURATION,
+          paddleX: W / 2,
+          stars: [],
+          particles: [],
+          spawnIn: 0.5,
+          sound: true,
+          last: 0,
+          raf: 0,
+          left: false,
+          right: false
+        }
+
+        var bgStars = []
+        for (var i = 0; i < 78; i++) {
+          bgStars.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: Math.random() * 1.5 + 0.4,
+            a: Math.random() * 0.5 + 0.12,
+            p: Math.random() * Math.PI * 2
+          })
+        }
+
+        function fmt(n) { return String(Math.round(n)) }
+
+        function refreshHud() {
+          el('score').textContent = fmt(state.score)
+          el('best').textContent = fmt(state.best)
+          el('time').textContent = Math.max(0, state.timeLeft).toFixed(1)
+        }
+
+        var audioCtx = null
+        function beep(freq, duration, type) {
+          if (!state.sound) return
+          try {
+            if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)()
+            var osc = audioCtx.createOscillator()
+            var gain = audioCtx.createGain()
+            osc.type = type || 'sine'
+            osc.frequency.value = freq
+            var now = audioCtx.currentTime
+            gain.gain.setValueAtTime(0.0001, now)
+            gain.gain.exponentialRampToValueAtTime(0.16, now + 0.012)
+            gain.gain.exponentialRampToValueAtTime(0.0001, now + duration)
+            osc.connect(gain).connect(audioCtx.destination)
+            osc.start(now)
+            osc.stop(now + duration + 0.02)
+          } catch (err) { /* audio is optional */ }
+        }
+
+        function play(name) {
+          if (window.Arcade) {
+            window.Arcade.playSound(name).catch(function () {})
+            return
+          }
+          if (name === 'win') beep(660, 0.28, 'triangle')
+          else if (name === 'error') beep(180, 0.18, 'sawtooth')
+          else beep(880, 0.08, 'sine')
+        }
+
+        function reset() {
+          state.score = 0
+          state.timeLeft = DURATION
+          state.paddleX = W / 2
+          state.stars.length = 0
+          state.particles.length = 0
+          state.spawnIn = 0.4
+          state.left = false
+          state.right = false
+          refreshHud()
+        }
+
+        function spawnStar() {
+          var elapsed = DURATION - state.timeLeft
+          var golden = Math.random() < 0.12
+          state.stars.push({
+            x: 46 + Math.random() * (W - 92),
+            y: -30,
+            r: golden ? 13 : 11,
+            vy: 92 + elapsed * 4.2 + Math.random() * 70,
+            golden: golden,
+            spin: Math.random() * Math.PI,
+            drift: (Math.random() - 0.5) * 26
+          })
+        }
+
+        function burst(x, y, color) {
+          for (var i = 0; i < 10; i++) {
+            var angle = Math.random() * Math.PI * 2
+            var speed = 40 + Math.random() * 130
+            state.particles.push({
+              x: x,
+              y: y,
+              vx: Math.cos(angle) * speed,
+              vy: Math.sin(angle) * speed - 30,
+              life: 0.5 + Math.random() * 0.3,
+              max: 0.8,
+              color: color
+            })
+          }
+        }
+
+        function startRound() {
+          reset()
+          el('overlay').classList.add('hidden')
+          state.running = true
+          state.last = 0
+          cancelAnimationFrame(state.raf)
+          state.raf = requestAnimationFrame(loop)
+        }
+
+        function drawStar(star, t) {
+          ctx.save()
+          ctx.translate(star.x, star.y)
+          ctx.rotate(star.spin + t * 0.6)
+          var color = star.golden ? '#ffd166' : '#9bd7ff'
+          var glow = ctx.createRadialGradient(0, 0, 1, 0, 0, star.r * 3.2)
+          glow.addColorStop(0, star.golden ? 'rgba(255, 209, 102, 0.55)' : 'rgba(120, 200, 255, 0.5)')
+          glow.addColorStop(1, 'rgba(0, 0, 0, 0)')
+          ctx.fillStyle = glow
+          ctx.beginPath()
+          ctx.arc(0, 0, star.r * 3.2, 0, Math.PI * 2)
+          ctx.fill()
+
+          ctx.fillStyle = color
+          ctx.beginPath()
+          var points = star.golden ? 8 : 4
+          for (var i = 0; i < points * 2; i++) {
+            var radius = i % 2 === 0 ? star.r : star.r * 0.42
+            var angle = (i / (points * 2)) * Math.PI * 2
+            var px = Math.cos(angle) * radius
+            var py = Math.sin(angle) * radius
+            if (i === 0) ctx.moveTo(px, py)
+            else ctx.lineTo(px, py)
+          }
+          ctx.closePath()
+          ctx.fill()
+          ctx.restore()
+        }
+
+        function draw(t) {
+          var bg = ctx.createLinearGradient(0, 0, 0, H)
+          bg.addColorStop(0, '#0b1428')
+          bg.addColorStop(0.55, '#0a1020')
+          bg.addColorStop(1, '#070c18')
+          ctx.fillStyle = bg
+          ctx.fillRect(0, 0, W, H)
+
+          var nebula = ctx.createRadialGradient(W * 0.28, 0, 20, W * 0.28, 0, W * 0.7)
+          nebula.addColorStop(0, 'rgba(79, 140, 255, 0.16)')
+          nebula.addColorStop(1, 'rgba(79, 140, 255, 0)')
+          ctx.fillStyle = nebula
+          ctx.fillRect(0, 0, W, H)
+
+          for (var i = 0; i < bgStars.length; i++) {
+            var s = bgStars[i]
+            ctx.globalAlpha = s.a * (0.6 + 0.4 * Math.sin(t * 1.6 + s.p))
+            ctx.fillStyle = '#cfe4ff'
+            ctx.beginPath()
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.globalAlpha = 1
+
+          for (var j = 0; j < state.stars.length; j++) drawStar(state.stars[j], t)
+
+          for (var k = 0; k < state.particles.length; k++) {
+            var p = state.particles[k]
+            ctx.globalAlpha = Math.max(0, p.life / p.max)
+            ctx.fillStyle = p.color
+            ctx.beginPath()
+            ctx.arc(p.x, p.y, 2.4, 0, Math.PI * 2)
+            ctx.fill()
+          }
+          ctx.globalAlpha = 1
+
+          var paddleGradient = ctx.createLinearGradient(0, PADDLE_Y, 0, PADDLE_Y + 18)
+          paddleGradient.addColorStop(0, '#a9c8ff')
+          paddleGradient.addColorStop(1, '#3b78f0')
+          ctx.save()
+          ctx.shadowColor = 'rgba(79, 140, 255, 0.9)'
+          ctx.shadowBlur = 26
+          ctx.fillStyle = paddleGradient
+          roundRect(state.paddleX - PADDLE_W / 2, PADDLE_Y, PADDLE_W, 16, 8)
+          ctx.fill()
+          ctx.restore()
+
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.7)'
+          roundRect(state.paddleX - PADDLE_W / 2 + 8, PADDLE_Y + 3, PADDLE_W - 16, 3, 1.5)
+          ctx.fill()
+        }
+
+        function roundRect(x, y, w, h, r) {
+          ctx.beginPath()
+          ctx.moveTo(x + r, y)
+          ctx.arcTo(x + w, y, x + w, y + h, r)
+          ctx.arcTo(x + w, y + h, x, y + h, r)
+          ctx.arcTo(x, y + h, x, y, r)
+          ctx.arcTo(x, y, x + w, y, r)
+          ctx.closePath()
+        }
+
+        function update(dt) {
+          if (!state.running) return
+          var elapsed = DURATION - state.timeLeft
+          state.timeLeft = Math.max(0, state.timeLeft - dt)
+          refreshHud()
+
+          if (state.left) state.paddleX -= 520 * dt
+          if (state.right) state.paddleX += 520 * dt
+          state.paddleX = Math.max(PADDLE_W / 2, Math.min(W - PADDLE_W / 2, state.paddleX))
+
+          state.spawnIn -= dt
+          if (state.spawnIn <= 0) {
+            spawnStar()
+            state.spawnIn = Math.max(0.3, 0.66 - elapsed * 0.012)
+          }
+
+          var half = PADDLE_W / 2
+          for (var i = state.stars.length - 1; i >= 0; i--) {
+            var star = state.stars[i]
+            star.y += star.vy * dt
+            star.x += star.drift * dt
+            if (star.x < star.r) star.x = star.r
+            if (star.x > W - star.r) star.x = W - star.r
+
+            if (
+              star.y + star.r >= PADDLE_Y &&
+              star.y - star.r <= PADDLE_Y + 22 &&
+              Math.abs(star.x - state.paddleX) <= half + star.r * 0.8
+            ) {
+              state.score += star.golden ? 30 : 10
+              burst(star.x, PADDLE_Y, star.golden ? '#ffd166' : '#9bd7ff')
+              state.stars.splice(i, 1)
+              play(star.golden ? 'win' : 'card')
+              refreshHud()
+              continue
+            }
+            if (star.y - star.r > H + 20) state.stars.splice(i, 1)
+          }
+
+          for (var p = state.particles.length - 1; p >= 0; p--) {
+            var part = state.particles[p]
+            part.life -= dt
+            part.x += part.vx * dt
+            part.y += part.vy * dt
+            part.vy += 220 * dt
+            if (part.life <= 0) state.particles.splice(p, 1)
+          }
+
+          if (state.timeLeft <= 0) void finish()
+        }
+
+        function loop(ts) {
+          if (!state.last) state.last = ts
+          var dt = Math.min(0.05, (ts - state.last) / 1000)
+          state.last = ts
+          update(dt)
+          draw(ts / 1000)
+          if (state.running) state.raf = requestAnimationFrame(loop)
+        }
+
+        async function finish() {
+          if (!state.running) return
+          state.running = false
+          cancelAnimationFrame(state.raf)
+          var finalScore = Math.round(state.score)
+          play('win')
+          el('end-score').textContent = fmt(finalScore)
+          el('end-best').textContent = fmt(state.best)
+          el('panel-start').classList.add('hidden')
+          el('panel-end').classList.remove('hidden')
+          el('overlay').classList.remove('hidden')
+          try {
+            if (window.Arcade) {
+              var result = await window.Arcade.submitScore({ score: finalScore, won: false, timeSec: DURATION })
+              if (result && typeof result.best === 'number' && result.best > state.best) state.best = result.best
+            } else {
+              var stored = Number(localStorage.getItem('welcome-best') || 0)
+              if (finalScore > stored) {
+                stored = finalScore
+                localStorage.setItem('welcome-best', String(stored))
+              }
+              state.best = stored
+            }
+          } catch (err) {
+            console.warn('submitScore failed', err)
+          }
+          el('best').textContent = fmt(state.best)
+          el('end-best').textContent = fmt(state.best)
+          el('btn-again').focus()
+        }
+
+        function exitToHost() {
+          if (window.Arcade) window.Arcade.exit().catch(function () {})
+        }
+
+        el('btn-start').addEventListener('click', startRound)
+        el('btn-again').addEventListener('click', startRound)
+        el('btn-exit').addEventListener('click', exitToHost)
+        el('btn-back').addEventListener('click', exitToHost)
+
+        canvas.addEventListener('pointermove', function (event) {
+          var rect = canvas.getBoundingClientRect()
+          if (!rect.width) return
+          state.paddleX = ((event.clientX - rect.left) / rect.width) * W
+        })
+
+        window.addEventListener('keydown', function (event) {
+          if (event.key === 'ArrowLeft') { state.left = true; event.preventDefault() }
+          if (event.key === 'ArrowRight') { state.right = true; event.preventDefault() }
+          if ((event.key === 'Enter' || event.key === ' ') && !state.running) {
+            event.preventDefault()
+            startRound()
+          }
+        })
+        window.addEventListener('keyup', function (event) {
+          if (event.key === 'ArrowLeft') state.left = false
+          if (event.key === 'ArrowRight') state.right = false
+        })
+
+        async function boot() {
+          if (window.Arcade) {
+            try {
+              var data = await window.Arcade.ready()
+              state.best = Number(data && data.bestScore) || 0
+              state.sound = !(data && data.settings && data.settings.sound === false)
+              if (window.Arcade.onSettingsChange) {
+                window.Arcade.onSettingsChange(function (next) {
+                  state.sound = !next || next.sound !== false
+                })
+              }
+            } catch (err) {
+              console.warn('Arcade.ready failed', err)
+            }
+          } else {
+            state.best = Number(localStorage.getItem('welcome-best') || 0)
+          }
+          refreshHud()
+          draw(0)
+          el('btn-start').focus()
+        }
+
+        void boot()
+      })()
+    </script>
+  </body>
+</html>

@@ -1,0 +1,534 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>五子棋</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #eaf4ff;
+        --muted: #8fb0c9;
+        --line: rgba(140, 195, 235, 0.22);
+        --gold: #f0c674;
+        --accent: #6fc2ff;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; margin: 0; }
+      body {
+        background:
+          radial-gradient(120% 90% at 50% 0%, rgba(36, 84, 124, 0.32), transparent 62%),
+          #081726;
+        color: var(--ink);
+        font-family: "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+        display: grid;
+        place-items: center;
+        padding: 22px 18px;
+        user-select: none;
+        overflow: hidden;
+      }
+      .app { width: min(94vw, 720px); display: flex; flex-direction: column; gap: 14px; }
+      .top { display: flex; align-items: end; justify-content: space-between; gap: 16px; }
+      h1 { margin: 0; font-size: 22px; font-weight: 650; letter-spacing: 0.06em; }
+      .sub { margin: 4px 0 0; color: var(--muted); font-size: 12px; letter-spacing: 0.08em; }
+      .actions { display: flex; gap: 8px; }
+      button {
+        appearance: none; border: 1px solid var(--line); background: rgba(20, 48, 72, 0.55);
+        color: var(--ink); border-radius: 9px; padding: 7px 13px; font-size: 12.5px;
+        font-family: inherit; cursor: pointer; transition: 0.15s ease;
+      }
+      button:hover { background: rgba(46, 100, 145, 0.6); border-color: rgba(140, 205, 250, 0.55); }
+      button:disabled { opacity: 0.4; cursor: default; }
+      .status {
+        display: flex; align-items: center; gap: 9px;
+        border: 1px solid var(--line); border-radius: 11px;
+        background: rgba(10, 28, 44, 0.62); padding: 9px 13px;
+        font-size: 13px; letter-spacing: 0.03em;
+      }
+      .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+      .dot.ai { background: var(--gold); box-shadow: 0 0 10px var(--gold); }
+      .dot.done { background: #7fe0ad; box-shadow: 0 0 10px #7fe0ad; }
+      .meta { margin-left: auto; color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+      .board-wrap {
+        align-self: center; width: min(72vh, 620px); max-width: 100%;
+        aspect-ratio: 1; border-radius: 16px;
+        box-shadow: 0 22px 48px rgba(0, 0, 0, 0.48), 0 0 0 1px rgba(255, 226, 180, 0.14);
+      }
+      canvas { width: 100%; height: 100%; border-radius: 16px; display: block; cursor: pointer; touch-action: manipulation; }
+      .hint { margin: 0; text-align: center; color: rgba(143, 176, 201, 0.75); font-size: 11.5px; letter-spacing: 0.08em; }
+      .over {
+        position: fixed; inset: 0; z-index: 10;
+        display: grid; place-items: center;
+        background: rgba(4, 12, 20, 0.62);
+        backdrop-filter: blur(7px);
+      }
+      .over[hidden] { display: none; }
+      .over-card {
+        width: min(86vw, 360px); text-align: center;
+        border: 1px solid rgba(140, 195, 235, 0.24);
+        border-radius: 16px; padding: 24px 24px 20px;
+        background: linear-gradient(180deg, rgba(22, 48, 70, 0.96), rgba(10, 25, 38, 0.98));
+        box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+      }
+      .over-eyebrow { margin: 0; color: var(--muted); font-size: 11px; letter-spacing: 0.28em; }
+      .over-card h2 { margin: 8px 0 4px; font-size: 26px; letter-spacing: 0.08em; }
+      .over-sub { margin: 0 0 18px; color: var(--muted); font-size: 12px; letter-spacing: 0.04em; }
+      .over-actions { display: flex; gap: 9px; justify-content: center; }
+      .over-actions button:first-child { background: rgba(67, 132, 184, 0.5); border-color: rgba(140, 205, 250, 0.5); }
+    </style>
+  </head>
+  <body>
+    <div class="over" id="over" hidden>
+      <div class="over-card">
+        <p class="over-eyebrow">本局结束</p>
+        <h2 id="over-title">你赢了！</h2>
+        <p class="over-sub" id="over-sub"></p>
+        <div class="over-actions">
+          <button id="again" type="button">再来一局</button>
+          <button id="home" type="button">返回大厅</button>
+        </div>
+      </div>
+    </div>
+    <main class="app">
+      <header class="top">
+        <div>
+          <h1>五子棋</h1>
+          <p class="sub">你执黑先行 · 15 × 15</p>
+        </div>
+        <div class="actions">
+          <button id="undo" type="button">悔棋</button>
+          <button id="restart" type="button">重开</button>
+          <button id="exit" type="button">返回大厅</button>
+        </div>
+      </header>
+      <div class="status">
+        <span class="dot" id="dot"></span>
+        <span id="status">轮到你落子</span>
+        <span class="meta" id="meta">最佳 --</span>
+      </div>
+      <div class="board-wrap"><canvas id="board"></canvas></div>
+      <p class="hint">点击交叉点落子 · 先连成五子者胜</p>
+    </main>
+
+    <script>
+      ;(() => {
+        const SIZE = 15
+        const EMPTY = 0
+        const HUMAN = 1
+        const AI = 2
+        const ARENA = window.Arcade || {
+          ready() {},
+          submitScore: async () => ({}),
+          getBestScore: async () => 0,
+          playSound() {},
+          exit() {}
+        }
+
+        // All 5-cell winning windows and the windows that pass through each point.
+        const LINES = []
+        const THROUGH = Array.from({ length: SIZE * SIZE }, () => [])
+        const DIRS = [[1, 0], [0, 1], [1, 1], [1, -1]]
+        for (const [dr, dc] of DIRS) {
+          for (let r = 0; r < SIZE; r++) {
+            for (let c = 0; c < SIZE; c++) {
+              const cells = []
+              for (let k = 0; k < 5; k++) {
+                const rr = r + dr * k
+                const cc = c + dc * k
+                if (rr < 0 || rr >= SIZE || cc < 0 || cc >= SIZE) break
+                cells.push(rr * SIZE + cc)
+              }
+              if (cells.length !== 5) continue
+              const index = LINES.push(cells) - 1
+              for (const cell of cells) THROUGH[cell].push(index)
+            }
+          }
+        }
+
+        const boardEl = document.getElementById('board')
+        const statusEl = document.getElementById('status')
+        const dotEl = document.getElementById('dot')
+        const metaEl = document.getElementById('meta')
+        const overEl = document.getElementById('over')
+        const overTitle = document.getElementById('over-title')
+        const overSub = document.getElementById('over-sub')
+        const undoBtn = document.getElementById('undo')
+        const restartBtn = document.getElementById('restart')
+        const exitBtn = document.getElementById('exit')
+        const ctx = boardEl.getContext('2d')
+
+        let board = new Int8Array(SIZE * SIZE)
+        let history = []
+        let turn = HUMAN
+        let over = false
+        let thinking = false
+        let winLine = []
+        let hover = null
+        let best = 0
+        let startedAt = 0
+        let submitted = false
+        let size = 0
+        let margin = 0
+        let cell = 0
+
+        function setStatus(text, kind = '') {
+          statusEl.textContent = text
+          dotEl.className = `dot ${kind}`
+        }
+
+        async function refreshBest() {
+          try {
+            best = Number(await ARENA.getBestScore()) || 0
+          } catch {
+            best = 0
+          }
+          metaEl.textContent = `最佳 ${best > 0 ? best : '--'}`
+        }
+
+        function reset() {
+          board = new Int8Array(SIZE * SIZE)
+          history = []
+          turn = HUMAN
+          over = false
+          thinking = false
+          winLine = []
+          hover = null
+          startedAt = 0
+          submitted = false
+          overEl.hidden = true
+          setStatus('轮到你落子')
+          undoBtn.disabled = true
+          draw()
+        }
+
+        function place(r, c, who) {
+          board[r * SIZE + c] = who
+          history.push({ r, c, who })
+          undoBtn.disabled = false
+          const placed = winAt(r, c, who)
+          const line = placed.length >= 5 ? placed : findWin(who)
+          if (line.length >= 5) {
+            over = true
+            winLine = line
+            draw()
+            finish(who === HUMAN)
+            return true
+          }
+          return false
+        }
+
+        function winAt(r, c, who) {
+          for (const [dr, dc] of DIRS) {
+            const cells = [{ r, c }]
+            for (const sign of [-1, 1]) {
+              for (let k = 1; k < SIZE; k++) {
+                const rr = r + dr * k * sign
+                const cc = c + dc * k * sign
+                if (rr < 0 || rr >= SIZE || cc < 0 || cc >= SIZE) break
+                if (board[rr * SIZE + cc] !== who) break
+                cells.push({ r: rr, c: cc })
+              }
+            }
+            if (cells.length >= 5) return cells
+          }
+          return []
+        }
+
+        function findWin(who) {
+          for (let index = 0; index < board.length; index++) {
+            if (board[index] !== who) continue
+            const line = winAt(Math.floor(index / SIZE), index % SIZE, who)
+            if (line.length >= 5) return line
+          }
+          return []
+        }
+
+        async function finish(won) {
+          turn = 0
+          thinking = false
+          const timeSec = Math.max(1, Math.round((Date.now() - startedAt) / 1000))
+          const score = won ? Math.max(100, 1000 - history.length * 4) : 0
+          setStatus(won ? '你赢了！' : '电脑赢了', won ? 'done' : 'ai')
+          overTitle.textContent = won ? '你赢了！' : '电脑赢了'
+          overSub.textContent = `共 ${history.length} 手 · 用时 ${timeSec} 秒`
+          overEl.hidden = false
+          boardEl.style.cursor = 'default'
+          draw()
+          if (submitted) return
+          submitted = true
+          try {
+            const result = await ARENA.submitScore({ score, won, timeSec })
+            if (result && typeof result.best === 'number') best = result.best
+          } catch {
+            // score is best-effort
+          }
+          metaEl.textContent = `最佳 ${best > 0 ? best : '--'}`
+        }
+
+        function playerMove(r, c) {
+          if (over || thinking || turn !== HUMAN) return
+          if (board[r * SIZE + c] !== EMPTY) return
+          if (!startedAt) startedAt = Date.now()
+          ARENA.playSound('click')
+          if (place(r, c, HUMAN)) return
+          turn = AI
+          thinking = true
+          setStatus('电脑思考中…', 'ai')
+          draw()
+          setTimeout(aiMove, 180)
+        }
+
+        function aiMove() {
+          if (over) return
+          const move = chooseAiMove()
+          if (!move) return
+          ARENA.playSound('card')
+          if (place(move.r, move.c, AI)) return
+          turn = HUMAN
+          thinking = false
+          setStatus('轮到你落子')
+          draw()
+        }
+
+        function candidateCells() {
+          const cells = []
+          for (let r = 0; r < SIZE; r++) {
+            for (let c = 0; c < SIZE; c++) {
+              if (board[r * SIZE + c] !== EMPTY) continue
+              let near = false
+              for (let dr = -2; dr <= 2 && !near; dr++) {
+                for (let dc = -2; dc <= 2; dc++) {
+                  const rr = r + dr
+                  const cc = c + dc
+                  if (rr < 0 || rr >= SIZE || cc < 0 || cc >= SIZE) continue
+                  if (board[rr * SIZE + cc] !== EMPTY) {
+                    near = true
+                    break
+                  }
+                }
+              }
+              if (near) cells.push({ r, c })
+            }
+          }
+          return cells
+        }
+
+        function scoreMove(r, c) {
+          const point = r * SIZE + c
+          let aiScore = 0
+          let blockScore = 0
+          for (const lineIndex of THROUGH[point]) {
+            let mine = 0
+            let theirs = 0
+            for (const cell of LINES[lineIndex]) {
+              const value = board[cell]
+              if (value === AI) mine++
+              else if (value === HUMAN) theirs++
+            }
+            if (mine > 0 && theirs > 0) continue
+            if (mine === 4) aiScore += 120000
+            else if (theirs === 4) blockScore += 110000
+            else if (mine === 3) aiScore += 2600
+            else if (theirs === 3) blockScore += 2200
+            else if (mine === 2) aiScore += 120
+            else if (theirs === 2) blockScore += 100
+            else if (mine === 1) aiScore += 8
+            else if (theirs === 1) blockScore += 6
+          }
+          let neighbors = 0
+          for (let dr = -1; dr <= 1; dr++) {
+            for (let dc = -1; dc <= 1; dc++) {
+              if (!dr && !dc) continue
+              const rr = r + dr
+              const cc = c + dc
+              if (rr >= 0 && rr < SIZE && cc >= 0 && cc < SIZE && board[rr * SIZE + cc] !== EMPTY) neighbors++
+            }
+          }
+          const center = 14 - Math.abs(r - 7) - Math.abs(c - 7)
+          return aiScore * 1.15 + blockScore + neighbors * 5 + center
+        }
+
+        function chooseAiMove() {
+          const candidates = candidateCells()
+          if (!candidates.length) {
+            const mid = Math.floor(SIZE / 2)
+            return board[mid * SIZE + mid] === EMPTY ? { r: mid, c: mid } : null
+          }
+          let pick = candidates[0]
+          let bestScore = -Infinity
+          for (const candidate of candidates) {
+            const score = scoreMove(candidate.r, candidate.c) + Math.random() * 0.5
+            if (score > bestScore) {
+              bestScore = score
+              pick = candidate
+            }
+          }
+          return pick
+        }
+
+        function undo() {
+          if (thinking || over || history.length === 0) return
+          while (history.length && history[history.length - 1].who === AI) history.pop()
+          if (history.length) history.pop()
+          board = new Int8Array(SIZE * SIZE)
+          for (const move of history) board[move.r * SIZE + move.c] = move.who
+          turn = HUMAN
+          winLine = []
+          over = false
+          undoBtn.disabled = history.length === 0
+          setStatus(history.length ? '轮到你落子' : '轮到你落子')
+          draw()
+        }
+
+        function resize() {
+          const rect = boardEl.getBoundingClientRect()
+          const side = Math.max(240, Math.round(rect.width))
+          const dpr = Math.min(2.5, window.devicePixelRatio || 1)
+          boardEl.width = Math.round(side * dpr)
+          boardEl.height = Math.round(side * dpr)
+          ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+          size = side
+          margin = side * 0.055
+          cell = (side - margin * 2) / (SIZE - 1)
+          draw()
+        }
+
+        function drawBoard() {
+          const wood = ctx.createLinearGradient(0, 0, size, size)
+          wood.addColorStop(0, '#e2bb83')
+          wood.addColorStop(0.55, '#d5a869')
+          wood.addColorStop(1, '#c69255')
+          ctx.fillStyle = wood
+          ctx.fillRect(0, 0, size, size)
+
+          ctx.strokeStyle = 'rgba(78, 48, 22, 0.52)'
+          ctx.lineWidth = 1
+          ctx.beginPath()
+          for (let i = 0; i < SIZE; i++) {
+            const at = margin + i * cell
+            ctx.moveTo(margin, at)
+            ctx.lineTo(size - margin, at)
+            ctx.moveTo(at, margin)
+            ctx.lineTo(at, size - margin)
+          }
+          ctx.stroke()
+
+          ctx.fillStyle = 'rgba(70, 42, 18, 0.7)'
+          for (const r of [3, 7, 11]) {
+            for (const c of [3, 7, 11]) {
+              if ((r === 7) !== (c === 7)) continue
+              ctx.beginPath()
+              ctx.arc(margin + c * cell, margin + r * cell, Math.max(2, cell * 0.09), 0, Math.PI * 2)
+              ctx.fill()
+            }
+          }
+        }
+
+        function drawStone(r, c, who, last) {
+          const x = margin + c * cell
+          const y = margin + r * cell
+          const radius = cell * 0.43
+          ctx.save()
+          ctx.beginPath()
+          ctx.arc(x + 1.5, y + 2.5, radius, 0, Math.PI * 2)
+          ctx.fillStyle = 'rgba(40, 24, 10, 0.28)'
+          ctx.fill()
+          const gradient = ctx.createRadialGradient(x - radius * 0.35, y - radius * 0.4, radius * 0.1, x, y, radius)
+          if (who === HUMAN) {
+            gradient.addColorStop(0, '#6d7579')
+            gradient.addColorStop(0.55, '#20272a')
+            gradient.addColorStop(1, '#05090b')
+          } else {
+            gradient.addColorStop(0, '#ffffff')
+            gradient.addColorStop(0.6, '#f1eee4')
+            gradient.addColorStop(1, '#c8c2b2')
+          }
+          ctx.beginPath()
+          ctx.arc(x, y, radius, 0, Math.PI * 2)
+          ctx.fillStyle = gradient
+          ctx.fill()
+          ctx.strokeStyle = who === HUMAN ? 'rgba(0, 0, 0, 0.5)' : 'rgba(120, 110, 90, 0.75)'
+          ctx.lineWidth = 1
+          ctx.stroke()
+          if (last) {
+            ctx.beginPath()
+            ctx.arc(x, y, Math.max(2, radius * 0.18), 0, Math.PI * 2)
+            ctx.fillStyle = '#e2604f'
+            ctx.fill()
+          }
+          ctx.restore()
+        }
+
+        function draw() {
+          if (!size) return
+          drawBoard()
+          for (let r = 0; r < SIZE; r++) {
+            for (let c = 0; c < SIZE; c++) {
+              const value = board[r * SIZE + c]
+              if (value) {
+                const last = history.length > 0 && history[history.length - 1].r === r && history[history.length - 1].c === c
+                drawStone(r, c, value, last)
+              }
+            }
+          }
+          if (winLine.length) {
+            ctx.strokeStyle = 'rgba(240, 198, 116, 0.95)'
+            ctx.lineWidth = Math.max(2, cell * 0.09)
+            for (const point of winLine) {
+              ctx.beginPath()
+              ctx.arc(margin + point.c * cell, margin + point.r * cell, cell * 0.46, 0, Math.PI * 2)
+              ctx.stroke()
+            }
+          }
+          if (hover && !over && turn === HUMAN && board[hover.r * SIZE + hover.c] === EMPTY) {
+            ctx.beginPath()
+            ctx.arc(margin + hover.c * cell, margin + hover.r * cell, cell * 0.4, 0, Math.PI * 2)
+            ctx.fillStyle = 'rgba(20, 20, 20, 0.16)'
+            ctx.fill()
+          }
+          boardEl.style.cursor = over ? 'default' : 'pointer'
+        }
+
+        function pointFromEvent(event) {
+          const rect = boardEl.getBoundingClientRect()
+          const x = ((event.clientX - rect.left) / rect.width) * size
+          const y = ((event.clientY - rect.top) / rect.height) * size
+          const c = Math.round((x - margin) / cell)
+          const r = Math.round((y - margin) / cell)
+          if (r < 0 || r >= SIZE || c < 0 || c >= SIZE) return null
+          const dx = x - (margin + c * cell)
+          const dy = y - (margin + r * cell)
+          if (Math.hypot(dx, dy) > cell * 0.52) return null
+          return { r, c }
+        }
+
+        boardEl.addEventListener('pointermove', (event) => {
+          const point = pointFromEvent(event)
+          hover = point
+          draw()
+        })
+        boardEl.addEventListener('pointerleave', () => {
+          hover = null
+          draw()
+        })
+        boardEl.addEventListener('pointerdown', (event) => {
+          event.preventDefault()
+          const point = pointFromEvent(event)
+          if (point) playerMove(point.r, point.c)
+        })
+
+        undoBtn.addEventListener('click', undo)
+        restartBtn.addEventListener('click', reset)
+        exitBtn.addEventListener('click', () => ARENA.exit())
+        document.getElementById('again').addEventListener('click', reset)
+        document.getElementById('home').addEventListener('click', () => ARENA.exit())
+
+        new ResizeObserver(resize).observe(boardEl)
+        ARENA.ready()
+        refreshBest()
+        resize()
+        reset()
+      })()
+    </script>
+  </body>
+</html>

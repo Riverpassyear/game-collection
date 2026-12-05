@@ -1,0 +1,12 @@
+{
+  "id": "gomoku",
+  "name": "五子棋",
+  "version": "1.0.2",
+  "description": "15×15 经典五子棋，先连成五子者胜，内置电脑对手。",
+  "author": "Game Collection",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "category": "board",
+  "apiVersion": 1,
+  "permissions": ["score"]
+}

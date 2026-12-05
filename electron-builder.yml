@@ -1,0 +1,38 @@
+appId: com.gamecollection.desktop
+productName: GameCollection
+copyright: Copyright © 2026 游戏集锦
+
+directories:
+  output: release
+  buildResources: build
+
+# Reuse the Electron runtime installed by npm instead of downloading it again.
+electronDist: node_modules/electron/dist
+
+files:
+  - out/**/*
+  - package.json
+
+extraResources:
+  - from: samples/welcome
+    to: samples/welcome
+
+win:
+  # No code-signing certificate yet; skip rcedit/signing so the build only needs NSIS.
+  signAndEditExecutable: false
+  target:
+    - target: nsis
+      arch:
+        - x64
+  artifactName: GameCollection-${version}-${arch}.${ext}
+
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowElevation: true
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: 游戏集锦
+  deleteAppDataOnUninstall: false

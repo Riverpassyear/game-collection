@@ -1,0 +1,12 @@
+{
+  "id": "welcome",
+  "name": "星轨接球",
+  "version": "1.0.0",
+  "description": "30 秒接住坠落的星光。演示评分、存档、设置与退出等完整宿主能力。",
+  "author": "游戏集锦",
+  "entry": "index.html",
+  "icon": "icon.svg",
+  "category": "classic",
+  "apiVersion": 1,
+  "permissions": ["storage", "score"]
+}
