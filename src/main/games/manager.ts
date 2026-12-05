@@ -7,6 +7,7 @@ import type {
   InstalledGame,
   InstallOutcome
 } from '@shared/types'
+import { logWarn } from '../logger'
 import { JsonStore } from '../store'
 import {
   MAX_PACKAGE_BYTES,
@@ -72,8 +73,16 @@ export class GameManager {
     for (const rec of stored) {
       try {
         if (!rec || typeof rec.id !== 'string' || typeof rec.dir !== 'string') continue
-        const manifest = await this.readManifest(rec.dir)
-        if (!manifest || manifest.id !== rec.id) continue
+        const check = await this.readManifestCheck(rec.dir)
+        if (!check.ok || check.manifest.id !== rec.id) {
+          logWarn('skipping broken game record', {
+            id: rec.id,
+            dir: rec.dir,
+            reason: check.ok ? 'manifest id 与记录不一致' : check.error
+          })
+          continue
+        }
+        const manifest = check.manifest
         this.games.set(rec.id, {
           id: rec.id,
           dir: rec.dir,
@@ -173,8 +182,9 @@ export class GameManager {
 
   async installFolder(folder: string): Promise<InstallOutcome> {
     const abs = resolve(folder)
-    const manifest = await this.readManifest(abs)
-    if (!manifest) return { ok: false, error: '该目录缺少有效的 manifest.json' }
+    const manifestCheck = await this.readManifestCheck(abs)
+    if (!manifestCheck.ok) return { ok: false, error: manifestCheck.error }
+    const manifest = manifestCheck.manifest
 
     const check = await this.checkPackageFiles(abs, manifest)
     if (!check.ok) return check
@@ -201,8 +211,11 @@ export class GameManager {
 
   async installBundled(folder: string): Promise<InstallOutcome> {
     const abs = resolve(folder)
-    const manifest = await this.readManifest(abs)
-    if (!manifest) return { ok: false, error: '内置示例游戏包不完整' }
+    const manifestCheck = await this.readManifestCheck(abs)
+    if (!manifestCheck.ok) {
+      return { ok: false, error: `内置示例游戏包不完整：${manifestCheck.error}` }
+    }
+    const manifest = manifestCheck.manifest
 
     const existing = this.games.get(manifest.id)
     if (existing) return { ok: true, game: this.toPublic(existing) }
@@ -234,8 +247,9 @@ export class GameManager {
     tempDir: string,
     source: 'zip' | 'folder'
   ): Promise<InstallOutcome> {
-    const manifest = await this.readManifest(tempDir)
-    if (!manifest) return { ok: false, error: 'manifest.json 无效或缺失' }
+    const manifestCheck = await this.readManifestCheck(tempDir)
+    if (!manifestCheck.ok) return { ok: false, error: manifestCheck.error }
+    const manifest = manifestCheck.manifest
 
     const check = await this.checkPackageFiles(tempDir, manifest)
     if (!check.ok) return check
@@ -295,17 +309,41 @@ export class GameManager {
     return { ok: true }
   }
 
-  private async readManifest(dir: string): Promise<GameManifest | null> {
+  private async readManifestCheck(
+    dir: string
+  ): Promise<{ ok: true; manifest: GameManifest } | { ok: false; error: string }> {
+    const manifestPath = join(dir, 'manifest.json')
+    let stat: Awaited<ReturnType<typeof fs.stat>>
     try {
-      const manifestPath = join(dir, 'manifest.json')
-      const stat = await fs.stat(manifestPath)
-      if (!stat.isFile() || stat.size > 256 * 1024) return null
-      const raw = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
-      const result = validateManifest(raw)
-      return result.ok && result.manifest ? result.manifest : null
+      stat = await fs.stat(manifestPath)
     } catch {
-      return null
+      return { ok: false, error: '缺少 manifest.json（应位于游戏包根目录）' }
     }
+    if (!stat.isFile()) {
+      return { ok: false, error: 'manifest.json 不是文件' }
+    }
+    if (stat.size > 256 * 1024) {
+      return { ok: false, error: 'manifest.json 超过 256 KB 上限' }
+    }
+
+    let raw: unknown
+    try {
+      raw = JSON.parse(await fs.readFile(manifestPath, 'utf8'))
+    } catch (err) {
+      return {
+        ok: false,
+        error: `manifest.json 不是合法 JSON：${(err as Error).message}`
+      }
+    }
+
+    const result = validateManifest(raw)
+    if (!result.ok || !result.manifest) {
+      return {
+        ok: false,
+        error: `manifest.json 校验失败：${result.error ?? '未知错误'}`
+      }
+    }
+    return { ok: true, manifest: result.manifest }
   }
 
   private toPublic(rec: StoredGame): InstalledGame {

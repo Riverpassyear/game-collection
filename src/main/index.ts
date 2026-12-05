@@ -6,6 +6,7 @@ import { JsonStore } from './store'
 import { GameManager } from './games/manager'
 import { handleGameProtocol, registerGameScheme } from './games/protocol'
 import { registerIpc, type IpcContext } from './ipc'
+import { initLogger, logError, logInfo, logWarn } from './logger'
 
 // Must run before app.whenReady().
 registerGameScheme()
@@ -40,6 +41,14 @@ app.setAppUserModelId('com.gamecollection.desktop')
 const dataDir = app.getPath('userData')
 // The single-instance lock runs before `ready`, so the directory must exist first.
 mkdirSync(dataDir, { recursive: true })
+initLogger(dataDir)
+
+process.on('uncaughtException', (err) => {
+  logError('uncaught exception', err)
+})
+process.on('unhandledRejection', (reason) => {
+  logError('unhandled rejection', reason)
+})
 
 interface WindowState {
   x?: number
@@ -195,6 +204,13 @@ function createMainWindow(state: WindowState): BrowserWindow {
 
 async function start(): Promise<void> {
   Menu.setApplicationMenu(null)
+  logInfo('app starting', {
+    version: app.getVersion(),
+    electron: process.versions.electron,
+    chrome: process.versions.chrome,
+    dataDir,
+    packaged: app.isPackaged
+  })
 
   store = new JsonStore(dataDir)
   const manager = new GameManager(dataDir, store, app.getVersion())
@@ -210,8 +226,9 @@ async function start(): Promise<void> {
       const outcome = await manager.installBundled(sampleDir)
       if (outcome.ok) {
         await store.write('sample-seeded.json', true)
+        logInfo('bundled sample installed', { id: outcome.game.id })
       } else {
-        console.warn('[main] sample game not installed:', outcome.error)
+        logWarn('bundled sample not installed', { error: outcome.error })
       }
     }
   }
@@ -251,7 +268,7 @@ if (!gotLock) {
   })
 
   app.whenReady().then(start).catch((err: unknown) => {
-    console.error('[main] failed to start:', err)
+    logError('failed to start', err)
     dialog.showErrorBox('启动失败', err instanceof Error ? err.message : String(err))
     app.quit()
   })

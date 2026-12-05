@@ -226,6 +226,7 @@ export default function App(): React.JSX.Element {
           onUpdate={updateSettings}
           onClose={() => setDialog(null)}
           onOpenDataDir={() => void host.app.openDataDir()}
+          onOpenLogs={() => void host.app.openLogs()}
         />
       ) : null}
 

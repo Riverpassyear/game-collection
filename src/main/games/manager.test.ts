@@ -106,9 +106,37 @@ describe('GameManager zip install', () => {
     const result = await manager.installZip(await makeZip(manifest({ category: 'arcade' })))
 
     expect(result.ok).toBe(false)
-    if (!result.ok) expect(result.error).toContain('manifest.json 无效或缺失')
+    if (!result.ok) {
+      expect(result.error).toContain('manifest.json 校验失败')
+      expect(result.error).toContain('category')
+      expect(result.error).toContain('arcade')
+    }
     expect(manager.list()).toHaveLength(0)
     await expect(access(join(root, 'games', 'demo.one'))).rejects.toThrow()
+  })
+
+  it('explains which manifest field is missing', async () => {
+    const { manager } = await setup()
+    const result = await manager.installZip(
+      await makeZip(manifest({ id: undefined, name: undefined }))
+    )
+
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('id 缺失或格式不正确')
+  })
+
+  it('reports invalid JSON instead of a generic failure', async () => {
+    const { manager } = await setup()
+    const dir = await makeTemp('arcade-badjson-')
+    const zip = new AdmZip()
+    zip.addFile('manifest.json', Buffer.from('{ "id": "demo.one", '))
+    zip.addFile('index.html', Buffer.from('<html></html>'))
+    const file = join(dir, 'game.zip')
+    zip.writeZip(file)
+
+    const result = await manager.installZip(file)
+    expect(result.ok).toBe(false)
+    if (!result.ok) expect(result.error).toContain('manifest.json 不是合法 JSON')
   })
 
   it('rejects a package with no manifest at all', async () => {

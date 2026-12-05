@@ -18,8 +18,10 @@ extraResources:
     to: samples/welcome
 
 win:
-  # No code-signing certificate yet; skip rcedit/signing so the build only needs NSIS.
-  signAndEditExecutable: false
+  # No code-signing certificate yet. Keep rcedit metadata/icon editing enabled,
+  # but skip signing so the build only needs NSIS.
+  icon: build/icon.ico
+  signExecutable: false
   target:
     - target: nsis
       arch:
@@ -28,6 +30,9 @@ win:
 
 
 nsis:
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+  installerHeaderIcon: build/icon.ico
   oneClick: false
   perMachine: false
   allowElevation: true

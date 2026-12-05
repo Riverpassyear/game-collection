@@ -9,6 +9,7 @@ interface SettingsDialogProps {
   onUpdate: (patch: Partial<AppSettings>) => Promise<void>
   onClose: () => void
   onOpenDataDir: () => void
+  onOpenLogs: () => void
 }
 
 export function SettingsDialog({
@@ -16,7 +17,8 @@ export function SettingsDialog({
   info,
   onUpdate,
   onClose,
-  onOpenDataDir
+  onOpenDataDir,
+  onOpenLogs
 }: SettingsDialogProps): React.JSX.Element {
   const [saving, setSaving] = useState(false)
 
@@ -98,6 +100,17 @@ export function SettingsDialog({
         </div>
         <p className="settings-note">
           游戏包、存档与成绩都保存在这里；删除目录会重置全部数据。
+        </p>
+
+        <div className="data-dir">
+          <code title={info?.logPath ?? ''}>{info?.logPath ?? '日志尚未初始化'}</code>
+          <button className="btn ghost" onClick={onOpenLogs}>
+            <FolderIcon size={15} />
+            打开日志
+          </button>
+        </div>
+        <p className="settings-note">
+          安装、注册游戏包时的失败原因会记录在运行日志中，反馈问题时请附上该文件。
         </p>
       </section>
 

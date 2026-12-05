@@ -20,14 +20,14 @@ Windows 经典小游戏合集（Electron + React + TypeScript）：内置六款�
   <img src="docs/screenshots/spider.jpg" width="49%" alt="蜘蛛纸牌" />
 </p>
 
-> 当前版本 **v0.2.0**。构建产物不提交到仓库，请从 [Releases](https://github.com/Riverpassyear/game-collection/releases/latest) 下载，或本地构建。
+> 当前版本 **v1.0.0**。构建产物不提交到仓库，请从 [Releases](https://github.com/Riverpassyear/game-collection/releases/latest) 下载，或本地构建。
 
 ## 下载
 
-- 安装包：[GameCollection-0.2.0-x64.exe](https://github.com/Riverpassyear/game-collection/releases/download/v0.2.0/GameCollection-0.2.0-x64.exe)
-- 免安装版：[GameCollection-0.2.0-win-unpacked.zip](https://github.com/Riverpassyear/game-collection/releases/download/v0.2.0/GameCollection-0.2.0-win-unpacked.zip)
-- 五子棋示例包：[gomoku.zip](https://github.com/Riverpassyear/game-collection/releases/download/v0.2.0/gomoku.zip)（应用内「我的游戏 → 导入游戏包」）
-- 校验值：[SHA256SUMS.txt](https://github.com/Riverpassyear/game-collection/releases/download/v0.2.0/SHA256SUMS.txt)
+- 安装包：[GameCollection-1.0.0-x64.exe](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-x64.exe)
+- 免安装版：[GameCollection-1.0.0-win-unpacked.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-win-unpacked.zip)
+- 五子棋示例包：[gomoku.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/gomoku.zip)（应用内「我的游戏 → 导入游戏包」）
+- 校验值：[SHA256SUMS.txt](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/SHA256SUMS.txt)
 
 环境要求：Windows 10/11 x64。程序基于 Electron 45，**不支持 Windows 7**，Win7 经典游戏仅指玩法复刻。
 
@@ -39,8 +39,9 @@ Windows 经典小游戏合集（Electron + React + TypeScript）：内置六款�
 - ⚫ 黑白棋：人机对战、合法落点提示、悔棋、终局比分。
 - 🂠 空当接龙：8 列牌堆、4 空当格、自动收牌、撤销；移动失败会提示具体原因（非法顺子/空位不足）。
 - 🕷 蜘蛛纸牌：单色/双色/四色、10 列、5 次发牌、自动收同花顺；支持同局重开。
-- 🎮 游戏导入：zip 游戏包安装、本地文件夹开发模式、卸载与重装。
+- 🎮 游戏导入：zip 游戏包安装、本地文件夹开发模式、卸载与重装；失败时会指出具体字段或文件（如缺少 id、category 非法、entry 不存在）。
 - 🧩 开放 SDK：评分、存档、读取设置、音效、退出等宿主能力（[规范](docs/game-package.md)）。
+- 🪵 运行日志：安装/注册游戏包的过程写入 `logs/main.log`，设置页可一键打开。
 - 🪟 Win7 Aero 风格界面：自绘标题栏、玻璃质感、统一的启动器与游戏内 HUD。
 - 🔒 安全运行：导入游戏在 sandbox iframe 中运行，自定义协议 + CSP 隔离。
 
@@ -60,7 +61,7 @@ npm run dev
 | 命令 | 说明 |
 | --- | --- |
 | `npm run dev` | 开发模式（HMR） |
-| `npm test` | 六款游戏规则 + 游戏包管理单元测试（73 项） |
+| `npm test` | 六款游戏规则 + 游戏包管理单元测试（75 项） |
 | `npm run typecheck` | 主进程 / 渲染进程类型检查 |
 | `npm run build` | 构建到 `out/` |
 | `npm run dist` | 构建并生成 Windows NSIS 安装包与免安装版到 `release/` |
@@ -95,8 +96,9 @@ docs            游戏包开发规范
 
 - 开发模式：仓库内 `.dev-data/`（窗口状态、导入游戏、成绩与存档，已被 gitignore）。
 - 正式安装：`%APPDATA%/GameCollection`（ASCII 路径；旧版 `%APPDATA%/游戏集锦` 会在首次启动时自动迁移）。
+- 运行日志：`%APPDATA%/GameCollection/logs/main.log`（超过 2 MB 自动轮转到 `main.old.log`）。
 
-应用内「设置 → 打开数据目录」可直接打开。
+应用内「设置 → 打开数据目录 / 打开日志」可直接打开。反馈安装或注册游戏包失败时，请附上日志中的 `install` 相关行。
 
 ## 打包说明
 
@@ -108,10 +110,9 @@ docs            游戏包开发规范
 
 仓库不提交 `release/`、安装包和 `samples/*.zip`。发布时请本地构建，或把构建产物上传到 GitHub Releases（不要提交进 git）。
 
-当前未配置代码签名证书，安装包与 exe 为未签名状态；`signAndEditExecutable: false` 会跳过
-rcedit 与签名，因此 Windows 文件属性里仍显示 Electron 的默认元数据和图标。首次运行时
-SmartScreen 可能提示“发布者未知”，点「运行」即可；免安装版也可以用仓库根目录的
-`启动游戏集锦.cmd` 启动。
+当前未配置代码签名证书，安装包与 exe 为未签名状态；`signExecutable: false` 只跳过签名，
+仍会通过 rcedit 写入应用名称与图标（`build/icon.ico`）。首次运行时 SmartScreen 可能提示
+“发布者未知”，点「运行」即可；免安装版也可以用仓库根目录的 `启动游戏集锦.cmd` 启动。
 
 ### 启动路径说明
 
@@ -122,6 +123,13 @@ Chromium 的沙箱在少数 Windows 环境里对启动路径敏感（例如路�
 用户数据固定位于 `%APPDATA%\GameCollection`，与安装位置无关。
 
 ## 版本历史
+
+### v1.0.0
+
+- 应用图标与安装器图标（自绘扑克主题），安装版文件属性恢复为「游戏集锦」。
+- 导入/注册游戏包失败时给出具体原因（字段、当前值、缺失文件），并写入运行日志。
+- 设置页新增「打开日志」，`logs/main.log` 自动轮转。
+- 版本号升至 1.0.0，作为首个稳定版发布。
 
 ### v0.2.0
 

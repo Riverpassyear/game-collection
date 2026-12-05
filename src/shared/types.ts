@@ -71,6 +71,8 @@ export interface AppInfo {
   electron: string
   chrome: string
   dataDir: string
+  /** Absolute path of the current main-process log file, when available. */
+  logPath: string | null
 }
 
 /** IDs reserved for built-in games; packages may not use them. */
@@ -124,6 +126,7 @@ export interface ArcadeHostApi {
   app: {
     info(): Promise<AppInfo>
     openDataDir(): Promise<void>
+    openLogs(): Promise<void>
   }
   window: {
     minimize(): void
@@ -148,6 +151,7 @@ export const IPC = {
   arcadeRequest: 'arcade:request',
   appInfo: 'app:info',
   appOpenDataDir: 'app:open-data-dir',
+  appOpenLogs: 'app:open-logs',
   winMinimize: 'window:minimize',
   winToggleMaximize: 'window:toggle-maximize',
   winClose: 'window:close',

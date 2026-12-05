@@ -37,7 +37,8 @@ const api: ArcadeHostApi = {
   },
   app: {
     info: () => ipcRenderer.invoke(IPC.appInfo) as Promise<AppInfo>,
-    openDataDir: () => ipcRenderer.invoke(IPC.appOpenDataDir) as Promise<void>
+    openDataDir: () => ipcRenderer.invoke(IPC.appOpenDataDir) as Promise<void>,
+    openLogs: () => ipcRenderer.invoke(IPC.appOpenLogs) as Promise<void>
   },
   window: {
     minimize: () => ipcRenderer.send(IPC.winMinimize),

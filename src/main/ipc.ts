@@ -1,7 +1,7 @@
 import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
 import { join } from 'node:path'
-import { rm } from 'node:fs/promises'
+import { rm, stat } from 'node:fs/promises'
 import {
   DEFAULT_SETTINGS,
   IPC,
@@ -11,6 +11,7 @@ import {
   type GameStats
 } from '@shared/types'
 import type { GameManager } from './games/manager'
+import { getLogFilePath, logError, logInfo, logWarn } from './logger'
 import type { JsonStore } from './store'
 
 export interface IpcContext {
@@ -125,7 +126,19 @@ export function registerIpc(ctx: IpcContext): void {
     if (picked.canceled || picked.filePaths.length === 0) {
       return { ok: false as const, canceled: true }
     }
-    return ctx.manager.installZip(picked.filePaths[0])
+    const zipPath = picked.filePaths[0]
+    logInfo('install zip requested', { path: zipPath })
+    const outcome = await ctx.manager.installZip(zipPath)
+    if (outcome.ok) {
+      logInfo('install zip succeeded', {
+        path: zipPath,
+        id: outcome.game.id,
+        name: outcome.game.name
+      })
+    } else {
+      logWarn('install zip failed', { path: zipPath, error: outcome.error })
+    }
+    return outcome
   })
 
   ipcMain.handle(IPC.gamesInstallFolder, async (event) => {
@@ -141,14 +154,30 @@ export function registerIpc(ctx: IpcContext): void {
     if (picked.canceled || picked.filePaths.length === 0) {
       return { ok: false as const, canceled: true }
     }
-    return ctx.manager.installFolder(picked.filePaths[0])
+    const folder = picked.filePaths[0]
+    logInfo('register game folder requested', { path: folder })
+    const outcome = await ctx.manager.installFolder(folder)
+    if (outcome.ok) {
+      logInfo('register game folder succeeded', {
+        path: folder,
+        id: outcome.game.id,
+        name: outcome.game.name
+      })
+    } else {
+      logWarn('register game folder failed', { path: folder, error: outcome.error })
+    }
+    return outcome
   })
 
   ipcMain.handle(IPC.gamesUninstall, async (event, id: unknown) => {
     ensureSender(event)
     if (typeof id !== 'string') return { ok: false, error: '参数不合法' }
     const outcome = await ctx.manager.uninstall(id)
-    if (!outcome.ok) return outcome
+    if (!outcome.ok) {
+      logWarn('uninstall failed', { id, error: outcome.error })
+      return outcome
+    }
+    logInfo('uninstalled game', { id })
 
     const all = await readStats()
     if (all[id]) {
@@ -275,13 +304,30 @@ export function registerIpc(ctx: IpcContext): void {
       version: ctx.appVersion,
       electron: process.versions.electron,
       chrome: process.versions.chrome,
-      dataDir: ctx.dataDir
+      dataDir: ctx.dataDir,
+      logPath: getLogFilePath()
     }
   })
 
   ipcMain.handle(IPC.appOpenDataDir, async (event) => {
     ensureSender(event)
     await shell.openPath(ctx.dataDir)
+  })
+
+  ipcMain.handle(IPC.appOpenLogs, async (event) => {
+    ensureSender(event)
+    const file = getLogFilePath()
+    if (!file) {
+      logWarn('open logs requested before logger initialised')
+      return
+    }
+    try {
+      await stat(file)
+      shell.showItemInFolder(file)
+    } catch {
+      logError('log file is missing', { file })
+      await shell.openPath(ctx.dataDir)
+    }
   })
 
   ipcMain.on(IPC.winMinimize, (event) => {
