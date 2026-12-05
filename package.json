@@ -1,12 +1,23 @@
 {
   "name": "game-collection",
   "productName": "游戏集锦",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "游戏集锦 — Windows 经典小游戏合集",
   "main": "./out/main/index.js",
   "author": "游戏集锦",
   "license": "MIT",
   "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Riverpassyear/game-collection.git"
+  },
+  "homepage": "https://github.com/Riverpassyear/game-collection#readme",
+  "bugs": {
+    "url": "https://github.com/Riverpassyear/game-collection/issues"
+  },
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "node scripts/dev.mjs dev",
     "start": "node scripts/dev.mjs preview",
