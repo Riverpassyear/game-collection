@@ -66,6 +66,19 @@ export type InstallOutcome =
   | { ok: true; game: InstalledGame }
   | { ok: false; canceled?: boolean; error?: string }
 
+export interface SnapshotInfo {
+  gameId: string
+  updatedAt: number
+}
+
+export type DataDirOutcome =
+  | { ok: true; dir: string; restartRequired: true }
+  | { ok: false; canceled?: boolean; error?: string }
+
+export type ExportOutcome =
+  | { ok: true; path: string }
+  | { ok: false; canceled?: boolean; error?: string }
+
 export interface AppInfo {
   version: string
   electron: string
@@ -118,6 +131,13 @@ export interface ArcadeHostApi {
     list(): Promise<Record<string, GameStats>>
     submit(result: GameResult): Promise<GameStats>
     play(gameId: string): Promise<GameStats>
+    resetGame(gameId: string): Promise<GameStats>
+  }
+  saves: {
+    list(): Promise<Record<string, SnapshotInfo>>
+    save(gameId: string, data: unknown): Promise<void>
+    load(gameId: string): Promise<unknown | null>
+    clear(gameId: string): Promise<void>
   }
   arcade: {
     /** Bridge used by the launcher to serve SDK requests from a sandboxed game frame. */
@@ -127,13 +147,20 @@ export interface ArcadeHostApi {
     info(): Promise<AppInfo>
     openDataDir(): Promise<void>
     openLogs(): Promise<void>
+    chooseDataDir(): Promise<DataDirOutcome>
+    restart(): Promise<void>
+    exportData(): Promise<ExportOutcome>
+    resetData(): Promise<{ ok: boolean; error?: string }>
   }
   window: {
     minimize(): void
     toggleMaximize(): void
     close(): void
+    toggleFullscreen(): void
     isMaximized(): Promise<boolean>
+    isFullscreen(): Promise<boolean>
     onMaximizeChange(cb: (maximized: boolean) => void): () => void
+    onFullscreenChange(cb: (fullscreen: boolean) => void): () => void
   }
 }
 
@@ -152,9 +179,21 @@ export const IPC = {
   appInfo: 'app:info',
   appOpenDataDir: 'app:open-data-dir',
   appOpenLogs: 'app:open-logs',
+  appChooseDataDir: 'app:choose-data-dir',
+  appRestart: 'app:restart',
+  appExportData: 'app:export-data',
+  appResetData: 'app:reset-data',
+  statsResetGame: 'stats:reset-game',
+  savesList: 'saves:list',
+  savesSave: 'saves:save',
+  savesLoad: 'saves:load',
+  savesClear: 'saves:clear',
   winMinimize: 'window:minimize',
   winToggleMaximize: 'window:toggle-maximize',
   winClose: 'window:close',
   winIsMaximized: 'window:is-maximized',
-  winMaximizedEvent: 'window:maximized-changed'
+  winMaximizedEvent: 'window:maximized-changed',
+  winToggleFullscreen: 'window:toggle-fullscreen',
+  winIsFullscreen: 'window:is-fullscreen',
+  winFullscreenEvent: 'window:fullscreen-changed'
 } as const

@@ -142,6 +142,22 @@ export function RestoreIcon(props: IconProps): React.JSX.Element {
   )
 }
 
+export function FullscreenIcon(props: IconProps): React.JSX.Element {
+  return (
+    <svg {...iconProps(props)} aria-hidden="true">
+      <path d="M9 4H4v5M15 4h5v5M20 15v5h-5M4 15v5h5" />
+    </svg>
+  )
+}
+
+export function ExitFullscreenIcon(props: IconProps): React.JSX.Element {
+  return (
+    <svg {...iconProps(props)} aria-hidden="true">
+      <path d="M4 9h5V4M20 9h-5V4M15 20v-5h5M9 20v-5H4" />
+    </svg>
+  )
+}
+
 export function SparkIcon(props: IconProps): React.JSX.Element {
   return (
     <svg {...iconProps(props)} aria-hidden="true">

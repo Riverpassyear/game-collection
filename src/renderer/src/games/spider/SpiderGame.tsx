@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArcadeHostApi, AppSettings } from '@shared/types'
 import { playSound } from '../../lib/sound'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
 import { PlayingCard } from '../shared/PlayingCard'
 import { canPick, dealStock, move, newSpider, undo, type SpiderState, type SpiderSuits } from './engine'
 import '../shared/mini.css'
@@ -24,6 +25,7 @@ export default function SpiderGame({ host, settings, onExit, onStatsChanged }: P
   const [game, setGame] = useState<SpiderState>(() => newSpider(seed, 1))
   const [selected, setSelected] = useState<Selection | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  const [ready, setReady] = useState(false)
   const submitted = useRef(false)
   const sound = useRef(settings.sound)
   sound.current = settings.sound
@@ -33,8 +35,40 @@ export default function SpiderGame({ host, settings, onExit, onStatsChanged }: P
   }, [])
 
   useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('spider')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<SpiderState>(raw)) return
+        const state = raw.state
+        if (!Array.isArray(state.cols) || !Array.isArray(state.stock)) return
+        setGame(state)
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  useSnapshotSaver(
+    'spider',
+    ready && game.moves > 0 && !game.won ? { version: 1, elapsed, state: game } : null,
+    ready
+  )
+
+  useEffect(() => {
+    if (ready && game.won) void clearGameSnapshot('spider')
+  }, [game.won, ready])
+
+  useEffect(() => {
     if (game.won) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [game.won])
 
@@ -56,6 +90,7 @@ export default function SpiderGame({ host, settings, onExit, onStatsChanged }: P
       setElapsed(0)
       setSelected(null)
       setGame(newSpider(nextSeed, suits))
+      void clearGameSnapshot('spider')
       sfx('click')
     },
     [sfx]
@@ -66,6 +101,7 @@ export default function SpiderGame({ host, settings, onExit, onStatsChanged }: P
     setElapsed(0)
     setSelected(null)
     setGame(newSpider(seed, game.suits))
+    void clearGameSnapshot('spider')
     sfx('click')
   }, [game.suits, seed, sfx])
 

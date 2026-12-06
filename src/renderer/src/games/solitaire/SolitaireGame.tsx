@@ -10,6 +10,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import type { ArcadeHostApi, AppSettings } from '@shared/types'
 import { playSound } from '../../lib/sound'
 import { TrophyIcon } from '../../components/Icons'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
 import {
   SUITS,
   applyMove,
@@ -221,6 +222,7 @@ export default function SolitaireGame({
   const [seed, setSeed] = useState(() => Date.now())
   const [game, setGame] = useState<GameState>(() => newGame(seed, settings.drawCount))
   const [elapsed, setElapsed] = useState(0)
+  const [ready, setReady] = useState(false)
   const [drag, setDrag] = useState<DragState | null>(null)
   const [layout, setLayout] = useState({ cardWidth: 100, tableauHeight: 520 })
 
@@ -234,6 +236,37 @@ export default function SolitaireGame({
   const previewPos = useRef({ x: 0, y: 0 })
   gameRef.current = game
   soundRef.current = settings.sound
+
+  useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('solitaire')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<GameState>(raw)) return
+        const state = raw.state
+        if (!Array.isArray(state.tableau) || !state.foundations || typeof state.foundations !== 'object') return
+        gameRef.current = state
+        setGame(state)
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  useSnapshotSaver(
+    'solitaire',
+    ready && game.moves > 0 && !game.won ? { version: 1, elapsed, state: game } : null,
+    ready
+  )
+
+  useEffect(() => {
+    if (ready && game.won) void clearGameSnapshot('solitaire')
+  }, [game.won, ready])
 
   const sfx = useCallback((kind: 'click' | 'card' | 'win' | 'error') => {
     if (soundRef.current) playSound(kind)
@@ -268,6 +301,7 @@ export default function SolitaireGame({
     setGame(next)
     setElapsed(0)
     commitDrag(null)
+    void clearGameSnapshot('solitaire')
     sfx('click')
   }, [commitDrag, settings.drawCount, sfx])
 
@@ -278,6 +312,7 @@ export default function SolitaireGame({
     setGame(next)
     setElapsed(0)
     commitDrag(null)
+    void clearGameSnapshot('solitaire')
     sfx('click')
   }, [commitDrag, seed, settings.drawCount, sfx])
 
@@ -419,7 +454,9 @@ export default function SolitaireGame({
 
   useEffect(() => {
     if (game.won) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [game.won])
 

@@ -6,6 +6,11 @@ directories:
   output: release
   buildResources: build
 
+compression: maximum
+electronLanguages:
+  - zh-CN
+  - en-US
+
 # Reuse the Electron runtime installed by npm instead of downloading it again.
 electronDist: node_modules/electron/dist
 

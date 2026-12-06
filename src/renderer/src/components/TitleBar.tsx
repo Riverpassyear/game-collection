@@ -1,8 +1,17 @@
 import { useEffect, useState } from 'react'
-import { CloseIcon, LogoMark, MaximizeIcon, MinimizeIcon, RestoreIcon } from './Icons'
+import {
+  CloseIcon,
+  ExitFullscreenIcon,
+  FullscreenIcon,
+  LogoMark,
+  MaximizeIcon,
+  MinimizeIcon,
+  RestoreIcon
+} from './Icons'
 
 export function TitleBar(): React.JSX.Element {
   const [maximized, setMaximized] = useState(false)
+  const [fullscreen, setFullscreen] = useState(false)
 
   useEffect(() => {
     let alive = true
@@ -12,10 +21,20 @@ export function TitleBar(): React.JSX.Element {
         if (alive) setMaximized(value)
       })
       .catch(() => undefined)
-    const off = window.arcadeHost.window.onMaximizeChange((value) => setMaximized(value))
+    void window.arcadeHost.window
+      .isFullscreen()
+      .then((value) => {
+        if (alive) setFullscreen(value)
+      })
+      .catch(() => undefined)
+    const offMaximize = window.arcadeHost.window.onMaximizeChange((value) => setMaximized(value))
+    const offFullscreen = window.arcadeHost.window.onFullscreenChange((value) =>
+      setFullscreen(value)
+    )
     return () => {
       alive = false
-      off()
+      offMaximize()
+      offFullscreen()
     }
   }, [])
 
@@ -27,6 +46,13 @@ export function TitleBar(): React.JSX.Element {
         <span className="titlebar-tag">CLASSIC ARCADE</span>
       </div>
       <div className="window-controls">
+        <button
+          className="window-btn"
+          title={fullscreen ? '退出全屏 (F11)' : '全屏 (F11)'}
+          onClick={() => window.arcadeHost.window.toggleFullscreen()}
+        >
+          {fullscreen ? <ExitFullscreenIcon /> : <FullscreenIcon />}
+        </button>
         <button
           className="window-btn"
           title="最小化"

@@ -1,7 +1,9 @@
-import { BrowserWindow, dialog, ipcMain, shell } from 'electron'
-import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import { join } from 'node:path'
-import { rm, stat } from 'node:fs/promises'
+import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron'
+import type { IpcMainEvent, IpcMainInvokeEvent, OpenDialogOptions } from 'electron'
+import { join, resolve, sep } from 'node:path'
+import { cp, mkdir, readdir, rm, stat } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import AdmZip from 'adm-zip'
 import {
   DEFAULT_SETTINGS,
   IPC,
@@ -10,8 +12,10 @@ import {
   type GameResult,
   type GameStats
 } from '@shared/types'
+import { writeCustomDataDir } from './data-location'
 import type { GameManager } from './games/manager'
 import { getLogFilePath, logError, logInfo, logWarn } from './logger'
+import { clearSnapshot, listSnapshots, loadSnapshot, saveSnapshot } from './snapshots'
 import type { JsonStore } from './store'
 
 export interface IpcContext {
@@ -19,6 +23,9 @@ export interface IpcContext {
   store: JsonStore
   appVersion: string
   dataDir: string
+  /** Default ASCII profile used for the custom-location pointer. */
+  defaultProfileDir: string
+  isDev: boolean
   getWindow(): BrowserWindow | null
 }
 
@@ -238,7 +245,18 @@ export function registerIpc(ctx: IpcContext): void {
       if (typeof gameId !== 'string' || typeof type !== 'string') {
         throw new Error('请求参数不合法')
       }
-      if (!ctx.manager.get(gameId)) throw new Error('游戏未安装')
+      const game = ctx.manager.get(gameId)
+      if (!game) throw new Error('游戏未安装')
+      const permissions = game.manifest.permissions ?? []
+      const requirePermission = (permission: 'score' | 'storage'): void => {
+        if (!permissions.includes(permission)) {
+          throw new Error(
+            `游戏未声明 ${permission} 权限，无法${
+              permission === 'score' ? '提交/读取成绩' : '读写存档'
+            }；请在 manifest.json 的 permissions 中添加 "${permission}"`
+          )
+        }
+      }
 
       const settings = await readSettings()
       const all = await readStats()
@@ -246,8 +264,9 @@ export function registerIpc(ctx: IpcContext): void {
 
       switch (type as ArcadeRequestType) {
         case 'ready':
-          return { gameId, settings, bestScore: stats.bestScore, stats }
+          return { gameId, settings, bestScore: stats.bestScore, stats, permissions }
         case 'score': {
+          requirePermission('score')
           const body = (payload ?? {}) as { score?: unknown; won?: unknown; timeSec?: unknown }
           const next = await applyResult({
             gameId,
@@ -261,8 +280,10 @@ export function registerIpc(ctx: IpcContext): void {
           }
         }
         case 'bestScore':
+          requirePermission('score')
           return { best: stats.bestScore }
         case 'save': {
+          requirePermission('storage')
           const body = payload as { data?: unknown }
           let serialized: string
           try {
@@ -280,6 +301,7 @@ export function registerIpc(ctx: IpcContext): void {
           return { ok: true }
         }
         case 'load': {
+          requirePermission('storage')
           const stored = await ctx.store.read<{ savedAt?: number; data?: unknown } | null>(
             join('saves', `${gameId}.json`),
             null
@@ -330,6 +352,158 @@ export function registerIpc(ctx: IpcContext): void {
     }
   })
 
+  ipcMain.handle(IPC.appChooseDataDir, async (event) => {
+    ensureSender(event)
+    if (ctx.isDev) {
+      return { ok: false, error: '开发模式使用仓库内的固定数据目录' }
+    }
+    const win = ctx.getWindow()
+    const options: OpenDialogOptions = {
+      title: '选择数据目录（存档、游戏与日志）',
+      properties: ['openDirectory', 'createDirectory']
+    }
+    const picked = win
+      ? await dialog.showOpenDialog(win, options)
+      : await dialog.showOpenDialog(options)
+    if (picked.canceled || picked.filePaths.length === 0) {
+      return { ok: false, canceled: true }
+    }
+
+    const target = resolve(picked.filePaths[0])
+    const source = resolve(ctx.dataDir)
+    const defaultProfile = resolve(ctx.defaultProfileDir)
+
+    if (target === source) {
+      return { ok: false, error: '当前已经使用这个目录' }
+    }
+    if (target.startsWith(source + sep) || source.startsWith(target + sep)) {
+      return { ok: false, error: '新旧数据目录不能互相包含' }
+    }
+
+    try {
+      const entries = await readdir(target).catch(() => [])
+      if (entries.length > 0 && target !== defaultProfile) {
+        return { ok: false, error: '请选择一个空文件夹作为新的数据目录' }
+      }
+      await mkdir(target, { recursive: true })
+      await cp(source, target, { recursive: true, force: true })
+      writeCustomDataDir(defaultProfile, target)
+      logInfo('data directory changed', { from: source, to: target })
+      return { ok: true, dir: target, restartRequired: true }
+    } catch (err) {
+      logError('data directory change failed', err)
+      return { ok: false, error: `无法迁移数据：${(err as Error).message}` }
+    }
+  })
+
+  ipcMain.handle(IPC.appRestart, async (event) => {
+    ensureSender(event)
+    logInfo('restart requested')
+    app.relaunch()
+    setTimeout(() => app.exit(0), 250)
+  })
+
+  ipcMain.handle(IPC.appExportData, async (event) => {
+    ensureSender(event)
+    const win = ctx.getWindow()
+    const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')
+    const options = {
+      title: '导出游戏数据',
+      defaultPath: `game-collection-backup-${stamp}.zip`,
+      filters: [{ name: 'Zip 备份', extensions: ['zip'] }]
+    }
+    const picked = win
+      ? await dialog.showSaveDialog(win, options)
+      : await dialog.showSaveDialog(options)
+    if (picked.canceled || !picked.filePath) {
+      return { ok: false, canceled: true }
+    }
+
+    try {
+      const zip = new AdmZip()
+      for (const name of [
+        'installed.json',
+        'scores.json',
+        'settings.json',
+        'window-state.json',
+        'sample-seeded.json'
+      ]) {
+        const file = join(ctx.dataDir, name)
+        if (existsSync(file)) zip.addLocalFile(file)
+      }
+      for (const dir of ['saves', 'games']) {
+        const folder = join(ctx.dataDir, dir)
+        if (existsSync(folder)) zip.addLocalFolder(folder, dir)
+      }
+      zip.writeZip(picked.filePath)
+      logInfo('data exported', { path: picked.filePath })
+      return { ok: true, path: picked.filePath }
+    } catch (err) {
+      logError('data export failed', err)
+      return { ok: false, error: `导出失败：${(err as Error).message}` }
+    }
+  })
+
+  ipcMain.handle(IPC.appResetData, async (event) => {
+    ensureSender(event)
+    try {
+      for (const name of ['games', 'saves']) {
+        await rm(join(ctx.dataDir, name), { recursive: true, force: true })
+      }
+      for (const name of [
+        'installed.json',
+        'scores.json',
+        'settings.json',
+        'window-state.json',
+        'sample-seeded.json'
+      ]) {
+        await rm(join(ctx.dataDir, name), { force: true })
+      }
+      logInfo('all game data reset', { dataDir: ctx.dataDir })
+      return { ok: true }
+    } catch (err) {
+      logError('data reset failed', err)
+      return { ok: false, error: `重置失败：${(err as Error).message}` }
+    }
+  })
+
+  ipcMain.handle(IPC.statsResetGame, async (event, id: unknown) => {
+    ensureSender(event)
+    if (typeof id !== 'string' || !/^[a-z0-9][a-z0-9.-]{1,63}$/.test(id)) {
+      throw new Error('参数不合法')
+    }
+    const all = await readStats()
+    delete all[id]
+    await ctx.store.write('scores.json', all)
+    await clearSnapshot(ctx.dataDir, id)
+    logInfo('game data cleared', { gameId: id })
+    return emptyStats(id)
+  })
+
+  ipcMain.handle(IPC.savesList, async (event) => {
+    ensureSender(event)
+    return listSnapshots(ctx.dataDir)
+  })
+
+  ipcMain.handle(IPC.savesSave, async (event, id: unknown, data: unknown) => {
+    ensureSender(event)
+    if (typeof id !== 'string') throw new Error('参数不合法')
+    const result = await saveSnapshot(ctx.dataDir, id, data)
+    if (!result.ok) throw new Error(result.error)
+  })
+
+  ipcMain.handle(IPC.savesLoad, async (event, id: unknown) => {
+    ensureSender(event)
+    if (typeof id !== 'string') return null
+    return loadSnapshot(ctx.dataDir, id)
+  })
+
+  ipcMain.handle(IPC.savesClear, async (event, id: unknown) => {
+    ensureSender(event)
+    if (typeof id !== 'string') return
+    await clearSnapshot(ctx.dataDir, id)
+  })
+
   ipcMain.on(IPC.winMinimize, (event) => {
     ensureSender(event)
     ctx.getWindow()?.minimize()
@@ -351,5 +525,17 @@ export function registerIpc(ctx: IpcContext): void {
   ipcMain.handle(IPC.winIsMaximized, async (event) => {
     ensureSender(event)
     return ctx.getWindow()?.isMaximized() ?? false
+  })
+
+  ipcMain.on(IPC.winToggleFullscreen, (event) => {
+    ensureSender(event)
+    const win = ctx.getWindow()
+    if (!win) return
+    win.setFullScreen(!win.isFullScreen())
+  })
+
+  ipcMain.handle(IPC.winIsFullscreen, async (event) => {
+    ensureSender(event)
+    return ctx.getWindow()?.isFullScreen() ?? false
   })
 }

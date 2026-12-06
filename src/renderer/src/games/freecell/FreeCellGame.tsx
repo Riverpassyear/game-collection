@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArcadeHostApi, AppSettings } from '@shared/types'
 import { playSound } from '../../lib/sound'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
 import { SUITS, type Suit } from '../shared/cards'
 import { PlayingCard } from '../shared/PlayingCard'
 import {
@@ -39,6 +40,7 @@ export default function FreeCellGame({ host, settings, onExit, onStatsChanged }:
   const [selected, setSelected] = useState<Selection | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
   const [elapsed, setElapsed] = useState(0)
+  const [ready, setReady] = useState(false)
   const submitted = useRef(false)
   const sound = useRef(settings.sound)
   const noticeTimer = useRef(0)
@@ -55,8 +57,40 @@ export default function FreeCellGame({ host, settings, onExit, onStatsChanged }:
   }, [])
 
   useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('freecell')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<FreeState>(raw)) return
+        const state = raw.state
+        if (!Array.isArray(state.tableau) || !state.foundation) return
+        setGame(state)
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  useSnapshotSaver(
+    'freecell',
+    ready && game.moves > 0 && !game.won ? { version: 1, elapsed, state: game } : null,
+    ready
+  )
+
+  useEffect(() => {
+    if (ready && game.won) void clearGameSnapshot('freecell')
+  }, [game.won, ready])
+
+  useEffect(() => {
     if (game.won) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [game.won])
 
@@ -192,6 +226,7 @@ export default function FreeCellGame({ host, settings, onExit, onStatsChanged }:
     setSelected(null)
     setNotice(null)
     setGame(newFree(nextSeed))
+    void clearGameSnapshot('freecell')
     sfx('click')
   }, [sfx])
 
@@ -201,6 +236,7 @@ export default function FreeCellGame({ host, settings, onExit, onStatsChanged }:
     setSelected(null)
     setNotice(null)
     setGame(newFree(seed))
+    void clearGameSnapshot('freecell')
     sfx('click')
   }, [seed, sfx])
 

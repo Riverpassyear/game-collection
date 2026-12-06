@@ -15,6 +15,7 @@ import {
   type HTrickCard
 } from './engine'
 import { PlayingCard } from '../shared/PlayingCard'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
 import { rankLabel } from '../shared/cards'
 import '../shared/mini.css'
 import './hearts.css'
@@ -44,6 +45,7 @@ export default function HeartsGame({ host, settings, onExit, onStatsChanged }: P
   const [flying, setFlying] = useState(false)
   const [review, setReview] = useState<TrickReview | null>(null)
   const [showReview, setShowReview] = useState(false)
+  const [ready, setReady] = useState(false)
   const submitted = useRef(false)
   const sound = useRef(settings.sound)
   sound.current = settings.sound
@@ -56,8 +58,44 @@ export default function HeartsGame({ host, settings, onExit, onStatsChanged }: P
   const over = state.phase === 'gameEnd'
 
   useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('hearts')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<HeartsState>(raw)) return
+        const saved = raw.state
+        if (!Array.isArray(saved.players) || !saved.players.every((player) => Array.isArray(player.hand))) return
+        setState(saved)
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  const started =
+    state.phase === 'play' ||
+    state.phase === 'roundEnd' ||
+    state.round > 1 ||
+    state.history.length > 0 ||
+    state.trick.length > 0 ||
+    state.players.some((player) => player.taken.length > 0)
+
+  useSnapshotSaver('hearts', ready && !over && started ? { version: 1, elapsed, state } : null, ready)
+
+  useEffect(() => {
+    if (ready && over) void clearGameSnapshot('hearts')
+  }, [over, ready])
+
+  useEffect(() => {
     if (over) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [over])
 
@@ -145,6 +183,7 @@ export default function HeartsGame({ host, settings, onExit, onStatsChanged }: P
     setElapsed(0)
     setFlying(false)
     setState(newGame())
+    void clearGameSnapshot('hearts')
     sfx('click')
   }, [sfx])
 

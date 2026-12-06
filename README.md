@@ -20,9 +20,12 @@ Windows 经典小游戏合集（Electron + React + TypeScript）：内置六款�
   <img src="docs/screenshots/spider.jpg" width="49%" alt="蜘蛛纸牌" />
 </p>
 
-> 当前版本 **v1.0.0**。构建产物不提交到仓库，请从 [Releases](https://github.com/Riverpassyear/game-collection/releases/latest) 下载，或本地构建。
+> 当前源码版本 **v1.1.0**（数据目录、自动快照与全屏等新功能）。构建产物不提交到仓库；
+> [Releases](https://github.com/Riverpassyear/game-collection/releases) 提供稳定版下载，也可本地构建。
 
 ## 下载
+
+以下为最新稳定版 v1.0.0；v1.1.0 发布后会更新。
 
 - 安装包：[GameCollection-1.0.0-x64.exe](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-x64.exe)
 - 免安装版：[GameCollection-1.0.0-win-unpacked.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-win-unpacked.zip)
@@ -40,10 +43,14 @@ Windows 经典小游戏合集（Electron + React + TypeScript）：内置六款�
 - 🂠 空当接龙：8 列牌堆、4 空当格、自动收牌、撤销；移动失败会提示具体原因（非法顺子/空位不足）。
 - 🕷 蜘蛛纸牌：单色/双色/四色、10 列、5 次发牌、自动收同花顺；支持同局重开。
 - 🎮 游戏导入：zip 游戏包安装、本地文件夹开发模式、卸载与重装；失败时会指出具体字段或文件（如缺少 id、category 非法、entry 不存在）。
+- 💾 自动存档：每局进度写入 `saves/<id>.json`，返回大厅后 Hero 显示「继续上局」，计时与步数一并恢复。
+- 🛡 对局保护：有进度时退出先二次确认；窗口失焦时暂停计时；支持 F11 与标题栏全屏按钮。
+- 🗂 数据管理：自定义数据目录（日志跟随迁移）、一键导出备份、整库重置、单游戏清零。
 - 🧩 开放 SDK：评分、存档、读取设置、音效、退出等宿主能力（[规范](docs/game-package.md)）。
+- 🔐 导入权限：manifest 的 `permissions` 在运行时强制校验（`score` / `storage`），越权请求会被拒绝并记录日志。
 - 🪵 运行日志：安装/注册游戏包的过程写入 `logs/main.log`，设置页可一键打开。
 - 🪟 Win7 Aero 风格界面：自绘标题栏、玻璃质感、统一的启动器与游戏内 HUD。
-- 🔒 安全运行：导入游戏在 sandbox iframe 中运行，自定义协议 + CSP 隔离。
+- 📦 轻量构建：打包仅保留 `zh-CN` / `en-US` 语言包并使用 maximum 压缩。
 
 ## 快速开始
 
@@ -61,7 +68,7 @@ npm run dev
 | 命令 | 说明 |
 | --- | --- |
 | `npm run dev` | 开发模式（HMR） |
-| `npm test` | 六款游戏规则 + 游戏包管理单元测试（75 项） |
+| `npm test` | 六款游戏规则、游戏包管理、数据目录与快照单元测试（83 项） |
 | `npm run typecheck` | 主进程 / 渲染进程类型检查 |
 | `npm run build` | 构建到 `out/` |
 | `npm run dist` | 构建并生成 Windows NSIS 安装包与免安装版到 `release/` |
@@ -95,10 +102,13 @@ docs            游戏包开发规范
 ## 数据位置
 
 - 开发模式：仓库内 `.dev-data/`（窗口状态、导入游戏、成绩与存档，已被 gitignore）。
-- 正式安装：`%APPDATA%/GameCollection`（ASCII 路径；旧版 `%APPDATA%/游戏集锦` 会在首次启动时自动迁移）。
-- 运行日志：`%APPDATA%/GameCollection/logs/main.log`（超过 2 MB 自动轮转到 `main.old.log`）。
+- 正式安装：默认 `%APPDATA%/GameCollection`（ASCII 路径；旧版 `%APPDATA%/游戏集锦` 会在首次启动时自动迁移）。
+- 自定义目录：在「设置 → 更改数据目录」选择一个空目录（或新目录），应用会复制现有数据并在重启后使用该目录；
+  日志、游戏、成绩与存档会一起迁移，数据指针保存在默认目录的 `data-location.json`。
+- 运行日志：`<数据目录>/logs/main.log`（超过 2 MB 自动轮转到 `main.old.log`）。
 
-应用内「设置 → 打开数据目录 / 打开日志」可直接打开。反馈安装或注册游戏包失败时，请附上日志中的 `install` 相关行。
+「设置」还提供「导出数据」（zip 备份）、「重置全部」（清空游戏/成绩/存档，保留日志与目录设置）与
+每个游戏的「单游戏清零」。反馈安装或注册游戏包失败时，请附上日志中的 `install` 相关行。
 
 ## 打包说明
 
@@ -120,9 +130,17 @@ Chromium 的沙箱在少数 Windows 环境里对启动路径敏感（例如路�
 某些盘符），表现为双击后窗口一闪而过。若遇到这种情况，把项目和 exe 放到纯英文、C 盘的路径
 再试；安装版默认装到 `%LOCALAPPDATA%\Programs\GameCollection`，一般不受影响。
 
-用户数据固定位于 `%APPDATA%\GameCollection`，与安装位置无关。
+用户数据默认位于 `%APPDATA%\GameCollection`，与安装位置无关；可在设置中改到其他目录。
 
 ## 版本历史
+
+### v1.1.0
+
+- 新增自定义数据目录（日志跟随）、导出备份、整库重置与单游戏清零。
+- 每局自动快照，返回大厅后可「继续上局」，恢复牌局、计时与步数。
+- 有进度时退出需确认；窗口失焦暂停计时；新增 F11 全屏与标题栏全屏按钮。
+- 导入游戏 `permissions` 运行时强制校验；越权请求写入日志。
+- 打包保留 `zh-CN` / `en-US` 语言包并使用 maximum 压缩。
 
 ### v1.0.0
 

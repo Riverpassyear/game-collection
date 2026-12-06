@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { GameStats, InstalledGame } from '@shared/types'
+import type { GameStats, InstalledGame, SnapshotInfo } from '@shared/types'
 import { BUILTIN_GAMES, renderBuiltinIcon, type BuiltinGame } from '../games/registry'
 import { FolderIcon, PlayIcon, PlusIcon, SearchIcon, SparkIcon, TrashIcon, TrophyIcon } from './Icons'
 import type { NavKey } from './Sidebar'
@@ -9,6 +9,7 @@ interface LibraryViewProps {
   query: string
   games: InstalledGame[]
   stats: Record<string, GameStats>
+  snapshots: Record<string, SnapshotInfo>
   loading: boolean
   importing: boolean
   onQuery: (value: string) => void
@@ -145,6 +146,7 @@ export function LibraryView({
   query,
   games,
   stats,
+  snapshots,
   loading,
   importing,
   onQuery,
@@ -191,9 +193,25 @@ export function LibraryView({
   }, [games, stats])
 
   const lastPlayed = recent[0]
-  const heroTarget = lastPlayed
-    ? { id: lastPlayed.id, name: lastPlayed.name, builtin: lastPlayed.builtin, imported: lastPlayed.imported }
-    : { id: 'solitaire', name: '纸牌', builtin: BUILTIN_GAMES[0], imported: undefined }
+
+  const resumable = useMemo(() => {
+    const builtinById = new Map(BUILTIN_GAMES.filter((game) => game.available).map((game) => [game.id, game]))
+    const importedById = new Map(games.map((game) => [game.id, game]))
+    return Object.entries(snapshots)
+      .filter(([id]) => builtinById.has(id) || importedById.has(id))
+      .sort((a, b) => b[1].updatedAt - a[1].updatedAt)
+      .map(([id, info]) => ({
+        id,
+        name: builtinById.get(id)?.name ?? importedById.get(id)?.name ?? id,
+        updatedAt: info.updatedAt
+      }))[0]
+  }, [games, snapshots])
+
+  const heroTarget = resumable
+    ? { id: resumable.id, name: resumable.name }
+    : lastPlayed
+      ? { id: lastPlayed.id, name: lastPlayed.name }
+      : { id: 'solitaire', name: '纸牌' }
 
   const totalPlays = Object.values(stats).reduce((sum, stat) => sum + stat.plays, 0)
   const totalWins = Object.values(stats).reduce((sum, stat) => sum + stat.wins, 0)
@@ -237,18 +255,20 @@ export function LibraryView({
           <div className="hero-copy">
             <span className="eyebrow">
               <SparkIcon size={14} />
-              {lastPlayed ? '接着上次的开局' : 'WIN7 经典 · 重新开局'}
+              {resumable ? '对局已自动保存' : lastPlayed ? '接着上次的开局' : 'WIN7 经典 · 重新开局'}
             </span>
-            <h2>{lastPlayed ? `回到「${lastPlayed.name}」` : '一桌经典，随时开局'}</h2>
+            <h2>{resumable ? `继续「${resumable.name}」` : lastPlayed ? `回到「${lastPlayed.name}」` : '一桌经典，随时开局'}</h2>
             <p>
-              {lastPlayed
-                ? '牌局、成绩和设置都会留在本地。洗牌之前，先看看上次的手气。'
-                : '纸牌已经摆好，导入机制也已就位——把未来的小游戏打包丢进来，就能一起玩。'}
+              {resumable
+                ? '上次没下完的牌局还在，计时和进度都替你留着。'
+                : lastPlayed
+                  ? '牌局、成绩和设置都会留在本地。洗牌之前，先看看上次的手气。'
+                  : '纸牌已经摆好，导入机制也已就位——把未来的小游戏打包丢进来，就能一起玩。'}
             </p>
             <div className="hero-actions">
               <button className="btn primary large" onClick={() => onPlay(heroTarget.id)}>
                 <PlayIcon size={16} />
-                {lastPlayed ? '继续游戏' : '来一局纸牌'}
+                {resumable ? '继续上局' : lastPlayed ? '继续游戏' : '来一局纸牌'}
               </button>
               <button className="btn ghost large" onClick={onImportZip}>
                 <PlusIcon size={16} />

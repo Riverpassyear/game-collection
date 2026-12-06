@@ -89,7 +89,7 @@ await Arcade.exit()            // 关闭游戏，回到大厅
 - **正式安装**：应用内「我的游戏 → 导入游戏包」，选择 zip。
 - **开发模式**：选择「导入文件夹」，直接指向源码目录；修改文件后重新进入游戏即可生效，卸载不会删除源码。
 - **手动打包示例**：`npm run pack:sample` 会生成 `samples/welcome.zip`。
-- 数据目录（存档、已安装游戏、统计）：应用内「设置 → 打开数据目录」。
+- 数据目录（存档、已安装游戏、统计）：应用内「设置 → 数据与备份」，可打开、迁移或导出。
 
 ## 5. 安全边界
 
@@ -97,4 +97,9 @@ await Arcade.exit()            // 关闭游戏，回到大厅
   没有 `allow-top-navigation`，无法跳转或替换宿主页面。
 - 自定义协议 `arcade-game://` 只读取已安装游戏目录内的文件，拒绝路径穿越。
 - 页面 CSP 仅允许内联脚本/样式与同包资源，禁止外部网络请求。
-- 游戏回调（ready / score / save / load / settings / sound / exit）均在主进程校验来源。
+- 游戏回调（ready / score / save / load / settings / sound / exit）均在主进程校验来源；
+  渲染层还要求 `event.source` 必须等于当前 iframe 的 `contentWindow`，其他窗口无法冒充。
+- `permissions` 在运行时强制校验：`submitScore` / `getBestScore` 需要 `score`，`save` / `load`
+  需要 `storage`，越权调用直接返回错误并写入运行日志。
+- 游戏运行在 sandbox iframe 内，不能直接访问 Node.js、文件系统或宿主的 `window`；
+  除自定义协议提供的包内只读资源外，没有网络能力。

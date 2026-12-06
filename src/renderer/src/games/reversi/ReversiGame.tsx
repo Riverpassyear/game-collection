@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ArcadeHostApi, AppSettings } from '@shared/types'
 import { playSound } from '../../lib/sound'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
 import { BLACK, WHITE, bestMove, counts, initial, legalMoves, place, type RevState } from './engine'
 import '../shared/mini.css'
 
@@ -15,6 +16,7 @@ export default function ReversiGame({ host, settings, onExit, onStatsChanged }: 
   const [state, setState] = useState<RevState>(initial)
   const [history, setHistory] = useState<RevState[]>([])
   const [elapsed, setElapsed] = useState(0)
+  const [ready, setReady] = useState(false)
   const submitted = useRef(false)
   const sound = useRef(settings.sound)
   sound.current = settings.sound
@@ -27,8 +29,43 @@ export default function ReversiGame({ host, settings, onExit, onStatsChanged }: 
   const hints = state.over ? [] : legalMoves(state.board, state.turn)
 
   useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('reversi')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<{ state: RevState; history: RevState[] }>(raw)) return
+        const saved = raw.state
+        if (!saved.state || !Array.isArray(saved.state.board)) return
+        setState(saved.state)
+        setHistory(Array.isArray(saved.history) ? saved.history : [])
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  useSnapshotSaver(
+    'reversi',
+    ready && !state.over && history.length > 0
+      ? { version: 1, elapsed, state: { state, history } }
+      : null,
+    ready
+  )
+
+  useEffect(() => {
+    if (ready && state.over) void clearGameSnapshot('reversi')
+  }, [ready, state.over])
+
+  useEffect(() => {
     if (state.over) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [state.over])
 
@@ -84,6 +121,7 @@ export default function ReversiGame({ host, settings, onExit, onStatsChanged }: 
     setElapsed(0)
     setHistory([])
     setState(initial())
+    void clearGameSnapshot('reversi')
     sfx('click')
   }, [sfx])
 

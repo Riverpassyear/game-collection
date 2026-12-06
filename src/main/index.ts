@@ -5,6 +5,12 @@ import { IPC } from '@shared/types'
 import { JsonStore } from './store'
 import { GameManager } from './games/manager'
 import { handleGameProtocol, registerGameScheme } from './games/protocol'
+import {
+  clearCustomDataDir,
+  defaultDataDir,
+  prepareDataDir,
+  readCustomDataDir
+} from './data-location'
 import { registerIpc, type IpcContext } from './ipc'
 import { initLogger, logError, logInfo, logWarn } from './logger'
 
@@ -12,33 +18,44 @@ import { initLogger, logError, logInfo, logWarn } from './logger'
 registerGameScheme()
 
 const isDev = !app.isPackaged
+const appDataDir = app.getPath('appData')
+const defaultProfileDir = defaultDataDir(appDataDir)
+let dataDir: string
 
 if (isDev) {
   // Keep development state inside the repo and away from an installed copy.
-  app.setPath('userData', join(app.getAppPath(), '.dev-data'))
+  dataDir = join(app.getAppPath(), '.dev-data')
+  app.setPath('userData', dataDir)
 } else {
   // Chromium can refuse to start when its profile path contains non-ASCII
-  // characters, so keep the on-disk profile ASCII-only. Older builds used a
+  // characters, so keep the default profile ASCII-only. Older builds used a
   // Chinese folder name; migrate that data once instead of losing it.
-  const appData = app.getPath('appData')
-  const profileDir = join(appData, 'GameCollection')
-  const legacyDir = join(appData, '游戏集锦')
-  if (!existsSync(profileDir) && existsSync(legacyDir)) {
+  const legacyDir = join(appDataDir, '游戏集锦')
+  if (!existsSync(defaultProfileDir) && existsSync(legacyDir)) {
     try {
-      renameSync(legacyDir, profileDir)
+      renameSync(legacyDir, defaultProfileDir)
     } catch {
       try {
-        cpSync(legacyDir, profileDir, { recursive: true })
+        cpSync(legacyDir, defaultProfileDir, { recursive: true })
       } catch {
         // A failed migration falls back to a fresh profile.
       }
     }
   }
-  app.setPath('userData', profileDir)
+
+  // A user-selected data directory lives outside the default profile. Keep the
+  // pointer inside the default profile so it survives profile resets.
+  const customDir = readCustomDataDir(defaultProfileDir)
+  if (customDir && prepareDataDir(customDir)) {
+    dataDir = customDir
+  } else {
+    if (customDir) clearCustomDataDir(defaultProfileDir)
+    dataDir = defaultProfileDir
+  }
+  app.setPath('userData', dataDir)
 }
 app.setAppUserModelId('com.gamecollection.desktop')
 
-const dataDir = app.getPath('userData')
 // The single-instance lock runs before `ready`, so the directory must exist first.
 mkdirSync(dataDir, { recursive: true })
 initLogger(dataDir)
@@ -156,6 +173,20 @@ function createMainWindow(state: WindowState): BrowserWindow {
   win.on('maximize', sendMaximizeState)
   win.on('unmaximize', sendMaximizeState)
 
+  const sendFullscreenState = (): void => {
+    if (!win.isDestroyed()) {
+      win.webContents.send(IPC.winFullscreenEvent, win.isFullScreen())
+    }
+  }
+  win.on('enter-full-screen', sendFullscreenState)
+  win.on('leave-full-screen', sendFullscreenState)
+  win.webContents.on('before-input-event', (event, input) => {
+    if (input.type === 'keyDown' && input.key === 'F11' && !input.control && !input.alt) {
+      event.preventDefault()
+      win.setFullScreen(!win.isFullScreen())
+    }
+  })
+
   win.once('ready-to-show', () => {
     if (state.maximized) win.maximize()
     win.show()
@@ -243,6 +274,8 @@ async function start(): Promise<void> {
     store,
     appVersion: app.getVersion(),
     dataDir,
+    defaultProfileDir,
+    isDev,
     getWindow: () => mainWindow
   }
   registerIpc(ctx)

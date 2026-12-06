@@ -2,7 +2,17 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import type { ArcadeHostApi, AppSettings } from '@shared/types'
 import { playSound } from '../../lib/sound'
-import { LEVELS, newMine, remainingMines, restartBoard, reveal, toggleFlag, type Level } from './engine'
+import { clearGameSnapshot, isGameSnapshot, useSnapshotSaver } from '../shared/snapshot'
+import {
+  LEVELS,
+  newMine,
+  remainingMines,
+  restartBoard,
+  reveal,
+  toggleFlag,
+  type Level,
+  type MineState
+} from './engine'
 import '../shared/mini.css'
 
 interface Props {
@@ -18,6 +28,7 @@ export default function MinesweeperGame({ host, settings, onExit, onStatsChanged
   const [board, setBoard] = useState(() => newMine('easy'))
   const [flagMode, setFlagMode] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [ready, setReady] = useState(false)
   const submitted = useRef(false)
   const sound = useRef(settings.sound)
   sound.current = settings.sound
@@ -27,8 +38,40 @@ export default function MinesweeperGame({ host, settings, onExit, onStatsChanged
   }, [])
 
   useEffect(() => {
+    let alive = true
+    void host.saves
+      .load('minesweeper')
+      .then((raw) => {
+        if (!alive || !isGameSnapshot<MineState>(raw)) return
+        const state = raw.state
+        if (!Array.isArray(state.cells) || typeof state.rows !== 'number') return
+        setBoard(state)
+        setElapsed(raw.elapsed)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        if (alive) setReady(true)
+      })
+    return () => {
+      alive = false
+    }
+  }, [host])
+
+  useSnapshotSaver(
+    'minesweeper',
+    ready && board.started && !board.over ? { version: 1, elapsed, state: board } : null,
+    ready
+  )
+
+  useEffect(() => {
+    if (ready && (board.over || board.won)) void clearGameSnapshot('minesweeper')
+  }, [board.over, board.won, ready])
+
+  useEffect(() => {
     if (!board.started || board.over) return
-    const timer = window.setInterval(() => setElapsed((value) => value + 1), 1000)
+    const timer = window.setInterval(() => {
+      if (document.hasFocus() && !document.hidden) setElapsed((value) => value + 1)
+    }, 1000)
     return () => window.clearInterval(timer)
   }, [board.started, board.over])
 
@@ -46,6 +89,7 @@ export default function MinesweeperGame({ host, settings, onExit, onStatsChanged
     submitted.current = false
     setElapsed(0)
     setBoard(newMine(level))
+    void clearGameSnapshot('minesweeper')
     sfx('click')
   }, [sfx])
 
@@ -53,6 +97,7 @@ export default function MinesweeperGame({ host, settings, onExit, onStatsChanged
     submitted.current = false
     setElapsed(0)
     setBoard((current) => restartBoard(current))
+    void clearGameSnapshot('minesweeper')
     sfx('click')
   }, [sfx])
 
