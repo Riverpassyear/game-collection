@@ -25,12 +25,12 @@ Windows 经典小游戏合集（Electron + React + TypeScript）：内置六款�
 
 ## 下载
 
-以下为最新稳定版 v1.0.0；v1.1.0 发布后会更新。
+以下为最新稳定版 v1.1.0。
 
-- 安装包：[GameCollection-1.0.0-x64.exe](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-x64.exe)
-- 免安装版：[GameCollection-1.0.0-win-unpacked.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/GameCollection-1.0.0-win-unpacked.zip)
-- 五子棋示例包：[gomoku.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/gomoku.zip)（应用内「我的游戏 → 导入游戏包」）
-- 校验值：[SHA256SUMS.txt](https://github.com/Riverpassyear/game-collection/releases/download/v1.0.0/SHA256SUMS.txt)
+- 安装包：[GameCollection-1.1.0-x64.exe](https://github.com/Riverpassyear/game-collection/releases/download/v1.1.0/GameCollection-1.1.0-x64.exe)
+- 免安装版：[GameCollection-1.1.0-win-unpacked.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.1.0/GameCollection-1.1.0-win-unpacked.zip)
+- 五子棋示例包：[gomoku.zip](https://github.com/Riverpassyear/game-collection/releases/download/v1.1.0/gomoku.zip)（应用内「我的游戏 → 导入游戏包」）
+- 校验值：[SHA256SUMS.txt](https://github.com/Riverpassyear/game-collection/releases/download/v1.1.0/SHA256SUMS.txt)
 
 环境要求：Windows 10/11 x64。程序基于 Electron 45，**不支持 Windows 7**，Win7 经典游戏仅指玩法复刻。
 
